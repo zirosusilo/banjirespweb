@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f4f7f5">
+  <title>SIAGA-LoRa · Pemantauan Banjir</title>
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/styles.css">
+  <script type="module" src="/js/app.js"></script>
+</head>
+<body>
+  <a class="skip" href="#utama">Lewati ke pemantauan</a>
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="Beranda SIAGA-LoRa">
+      <img src="/icon.svg" width="40" height="40" alt="">
+      <span>SIAGA<span class="brand-light"> / LoRa</span><small>SISTEM PERINGATAN DINI BANJIR</small></span>
+    </a>
+    <div class="header-right">
+      <span class="connection" id="server-connection"><span class="dot"></span><span id="server-label">Menghubungkan</span></span>
+      <time id="clock" class="clock">--:--:--</time>
+    </div>
+  </header>
+  <main id="utama" class="shell">
+    <div id="demo-label" class="demo-label" hidden><strong>DATA SIMULASI</strong><span>Pembacaan berasal dari demo, bukan perangkat di lapangan.</span></div>
+    <div class="page-heading">
+      <div><p class="eyebrow">PEMANTAUAN LANGSUNG</p><h1>Setiap perubahan, terpantau.</h1><p class="muted">Pantau kondisi air dan respons perangkat dalam satu layar.</p></div>
+      <div class="heading-actions"><button id="sound-toggle" class="button" type="button" aria-pressed="false">Aktifkan suara</button><button id="sound-test" class="button subtle" type="button">Uji suara</button></div>
+    </div>
+
+    <section id="status-banner" class="status-banner" data-status="waiting" aria-labelledby="status-title">
+      <div class="status-copy">
+        <p class="eyebrow"><span class="status-dot"></span> STATUS AIR <span id="stale-badge" class="badge" hidden>DATA TERAKHIR</span></p>
+        <h2 id="status-title">Menunggu data</h2>
+        <p id="status-description">Dashboard siap. Data akan muncul setelah paket sensor diterima.</p>
+        <div class="status-footer"><span id="received-time">Belum ada pembacaan</span><span id="reading-age"></span></div>
+      </div>
+      <div class="water-reading">
+        <span id="measurement-label" class="eyebrow">JARAK SENSOR</span>
+        <div class="big-reading"><span id="water-value">—</span><span class="unit">cm</span></div>
+        <p id="measurement-note">Kalibrasi untuk menampilkan tinggi air.</p>
+        <svg class="water-wave" viewBox="0 0 360 38" fill="none" aria-hidden="true"><path d="M0 22C30 5 60 5 90 22S150 39 180 22S240 5 270 22S330 39 360 22"/><path d="M0 33C30 16 60 16 90 33S150 50 180 33S240 16 270 33S330 50 360 33"/></svg>
+      </div>
+    </section>
+    <div id="system-notice" class="system-notice" role="status" hidden></div>
+
+    <section class="metrics" aria-label="Kondisi perangkat">
+      <article class="card metric"><div class="card-label">POMPA AIR <span class="index">01</span></div><p class="metric-value" id="pump-value">—</p><p class="metric-detail" id="pump-detail">Menunggu laporan perangkat</p></article>
+      <article class="card metric"><div class="card-label">KONEKSI LORA <span class="index">02</span></div><p class="metric-value" id="lora-value">Menunggu</p><p class="metric-detail"><span id="sequence">Belum ada paket</span><span id="rssi"></span></p></article>
+      <article class="card metric gps-card"><div class="card-label">LOKASI SENSOR <span class="index">03</span></div><p class="metric-value small" id="gps-value">GPS belum tersedia</p><p class="metric-detail" id="coordinates">LAT — &nbsp; LON —</p><a id="map-link" class="text-link" target="_blank" rel="noopener noreferrer" hidden>Buka peta interaktif <span aria-hidden="true">↗</span></a><span id="map-note" class="tiny">Koordinat tetap tersedia tanpa internet.</span></article>
+    </section>
+
+    <div class="content-grid">
+      <section class="card chart-card" aria-labelledby="chart-heading">
+        <div class="section-heading"><div><p class="eyebrow">PERUBAHAN AIR</p><h2 id="chart-heading">Tren pembacaan</h2></div><span class="chip">50 paket terakhir</span></div>
+        <div class="chart-wrap"><canvas id="water-chart" aria-label="Grafik jarak sensor dalam cm" role="img"></canvas><p id="chart-empty" class="chart-empty">Grafik akan terisi saat data diterima.</p></div>
+        <div class="chart-caption"><span id="chart-caption">Jarak sensor (cm) · waktu laptop</span><span>Data tersimpan otomatis</span></div>
+      </section>
+      <section class="card event-card" aria-labelledby="event-heading">
+        <div class="section-heading"><div><p class="eyebrow">AKTIVITAS</p><h2 id="event-heading">Catatan kejadian</h2></div><span class="event-count" id="event-count">0</span></div>
+        <ol class="event-list" id="event-list"><li class="empty-event">Perubahan status dan koneksi akan tercatat di sini.</li></ol>
+        <p class="tiny">Daftar sesi layar ini. Pembacaan lengkap tersedia di log.</p>
+      </section>
+    </div>
+
+    <section class="card history-card" aria-labelledby="history-heading">
+      <div class="section-heading"><div><p class="eyebrow">RIWAYAT</p><h2 id="history-heading">Pembacaan terbaru</h2></div><button class="button subtle" id="export-recent" type="button">Unduh CSV terbaru</button></div>
+      <div class="table-scroll"><table><caption class="sr-only">Lima puluh paket sensor terakhir, dari terbaru</caption><thead><tr><th>Waktu diterima</th><th id="table-measurement">Jarak sensor</th><th>Status air</th><th>Pompa</th><th>Paket</th></tr></thead><tbody id="history-body"><tr><td colspan="5" class="table-empty">Belum ada data yang diterima.</td></tr></tbody></table></div>
+    </section>
+
+    <div class="bottom-grid">
+      <details class="card settings" id="calibration-panel"><summary><span>Kalibrasi pengukuran</span><span class="summary-hint">Atur tinggi air</span></summary>
+        <p class="muted">Untuk sensor yang mengukur ke bawah dari atas permukaan air: tinggi air = tinggi sensor dari dasar − jarak sensor. Pastikan pemasangan sebelum mengaktifkan.</p>
+        <form id="calibration-form"><label for="sensor-height">Tinggi sensor dari dasar / titik nol (cm)</label><div class="input-row"><input id="sensor-height" type="number" min="0.1" max="100000" step="0.1" placeholder="Contoh: 150" inputmode="decimal"><button class="button primary" type="submit">Simpan</button><button class="button subtle" id="calibration-reset" type="button">Reset</button></div></form>
+        <p id="calibration-note" class="tiny">Pengaturan ini hanya untuk browser ini. Acuan bersama dapat diatur operator di konfigurasi server.</p>
+      </details>
+      <details class="card settings" id="logs-panel"><summary><span>Arsip log harian</span><span class="summary-hint">JSONL / CSV</span></summary><p class="muted" id="retention-note">Log disimpan otomatis pada laptop server.</p><button class="button subtle" id="refresh-logs" type="button">Muat daftar log</button><div id="log-list" class="log-list"></div><p class="tiny">Tanggal nama berkas menggunakan UTC. Waktu di layar mengikuti zona waktu perangkat Anda.</p></details>
+    </div>
+    <section class="card demo-controls" id="demo-controls" hidden aria-label="Kontrol simulasi"><div class="section-heading"><div><p class="eyebrow">PANEL DEMONSTRASI</p><h2>Uji setiap kondisi</h2></div><span id="demo-state" class="chip">Otomatis</span></div><div class="demo-buttons"><button class="button" data-scenario="auto" type="button">Siklus otomatis</button><button class="button" data-scenario="AMAN" type="button">Aman</button><button class="button" data-scenario="WASPADA" type="button">Siaga</button><button class="button" data-scenario="BAHAYA" type="button">Bahaya</button><button class="button" data-scenario="GANGGUAN" type="button">Gangguan</button><button class="button" data-scenario="pause" type="button">Putuskan data</button></div><p class="tiny">Kontrol demo tersedia dari laptop ini. Log demo disimpan terpisah.</p></section>
+    <footer class="footer"><span>SIAGA-LoRa <span class="footer-divider">/</span> Pemantauan banjir lokal</span><span id="sound-status">Alarm suara belum aktif</span><span id="footer-mode">Jaringan lokal · tanpa layanan cloud</span></footer>
+  </main>
+  <div class="toast-region" id="toast-region" aria-live="polite" aria-atomic="false"></div>
+</body>
+</html>
