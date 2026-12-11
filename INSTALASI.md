@@ -71,7 +71,7 @@ Lewati bagian ini selama perangkat belum tersedia. Firmware harus memakai `secre
    C:\SIAGA-LoRa\firmware\siaga_lora_rx\siaga_lora_rx.ino
    ```
 
-   Sketch memerlukan `SoftwareSerial`, `Wire`, `ESP8266WiFi`, `WiFiUdp`, `WiFiClient`, `Crypto.h`, `telemetry.h`, `secrets.h`, dan pustaka LCD tersebut. Jangan menyalin hanya `.ino`.
+   Gunakan **ESP8266 core 3.1.2** dan pustaka **LiquidCrystal I2C 1.1.2** yang sudah diverifikasi kompilasinya. Sketch memakai SoftwareSerial, Wire, Wi-Fi, UDP, lwIP, dan BearSSL dari core, serta semua header lokal: `packet_crc.h`, `telemetry.h`, `telemetry_codec.h`, `telemetry_protocol.h`, `telemetry_tcp.h`, dan `secrets.h`. Jangan menyalin hanya `.ino`. Pengaturan kompilasi pembanding memakai board NodeMCU 1.0 / ESP-12E dan cache/IRAM bawaan.
 4. Pilih board ESP8266 yang sesuai, pilih port COM, lalu tekan **Verify**.
 5. Jika kompilasi berhasil, tekan **Upload**.
 6. Buka Serial Monitor pada `115200` baud. Saat receiver menyala, periksa pesan:
@@ -79,6 +79,10 @@ Lewati bagian ini selama perangkat belum tersedia. Firmware harus memakai `secre
    - `WiFi terhubung. IP ESP: ...`
    - `Server ditemukan: ...` atau `Server tetap: ...`
 7. Pastikan transmitter mengirim format paket dan CRC yang dapat diterima receiver. Setelah server aktif dan satu paket CRC-valid diterima, dashboard berubah dari **Menunggu data** menjadi data sensor.
+
+Kompilasi dan pengujian desktop telah dilakukan tanpa receiver fisik; hasilnya ada di [`firmware/verification/README.md`](firmware/verification/README.md). Batas HTTP 500 ms diperiksa sambil loop tetap berjalan. Buzzer diatur LOW di awal `setup()`; keadaan pin sebelum `setup()` serta kestabilan catu daya tetap bergantung pada rangkaian.
+
+Jika upload gagal saat mencoba menyambung: tutup Serial Monitor, periksa port COM dan kabel USB data, lalu lepas LoRa, LCD dan buzzer dari NodeMCU untuk mencoba upload. Tahan FLASH, tekan-lepas RST, mulai upload dengan kecepatan 115200 baud, dan lepas FLASH saat penulisan dimulai. Simpan teks error lengkap bila tetap gagal; kompilasi yang berhasil belum membuktikan board dapat boot atau menerima upload.
 
 ## D. Menjalankan jaringan dan dashboard
 

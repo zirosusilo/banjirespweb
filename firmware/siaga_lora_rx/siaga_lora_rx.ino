@@ -2,8 +2,8 @@
 #include <Wire.h>
 #include <LiquidCrystal_I2C.h>
 #include <ESP8266WiFi.h>
-#include <WiFiClient.h>
-#include <Crypto.h>
+#include <errno.h>
+#include "packet_crc.h"
 #include "secrets.h"
 
 void beginTelemetry();
@@ -60,21 +60,7 @@ String receivedPacket = "";
 // =====================================================
 
 uint16_t calculateCRC16(const String &data) {
-  uint16_t crc = 0xFFFF;
-
-  for (unsigned int i = 0; i < data.length(); i++) {
-    crc ^= (uint8_t)data[i];
-
-    for (int j = 0; j < 8; j++) {
-      if (crc & 1) {
-        crc = (crc >> 1) ^ 0xA001;
-      } else {
-        crc >>= 1;
-      }
-    }
-  }
-
-  return crc;
+  return siaga::crc16(data.c_str(), data.length());
 }
 
 // =====================================================
@@ -82,15 +68,17 @@ uint16_t calculateCRC16(const String &data) {
 // =====================================================
 
 String getField(const String &packet, const String &key) {
-  String searchKey = key + "=";
-
-  int start = packet.indexOf(searchKey);
-
-  if (start < 0) {
-    return "";
+  const char *startField = packet.c_str();
+  const size_t keyLength = key.length();
+  while (*startField) {
+    startField = strstr(startField, key.c_str());
+    if (!startField) return "";
+    if (startField[keyLength] == '=') break;
+    ++startField;
   }
+  if (!*startField) return "";
 
-  start += searchKey.length();
+  int start = startField - packet.c_str() + keyLength + 1;
 
   int end = packet.indexOf(",", start);
 
@@ -115,7 +103,7 @@ bool processPacket(String packet) {
   int crcPosition = packet.lastIndexOf(",CRC=");
 
   if (crcPosition < 0) {
-    Serial.println("Paket tidak memiliki CRC");
+    Serial.println(F("Paket tidak memiliki CRC"));
     return false;
   }
 
@@ -128,7 +116,7 @@ bool processPacket(String packet) {
   sprintf(crcText, "%04X", calculatedCRC);
 
   if (!receivedCRC.equalsIgnoreCase(String(crcText))) {
-    Serial.println("CRC TIDAK COCOK");
+    Serial.println(F("CRC TIDAK COCOK"));
     return false;
   }
 
@@ -143,7 +131,7 @@ bool processPacket(String packet) {
   if (gps == "" || lat == "" || lon == "" ||
       dist == "" || status == "" ||
       pump == "" || seq == "") {
-    Serial.println("FIELD TIDAK LENGKAP");
+    Serial.println(F("FIELD TIDAK LENGKAP"));
     return false;
   }
 
@@ -166,7 +154,7 @@ bool processPacket(String packet) {
 
   float newDistance = strtof(dist.c_str(), &endPointer);
 
-  if (endPointer == dist.c_str() || *endPointer != '\0') {
+  if (endPointer == dist.c_str() || *endPointer != '\0' || !isfinite(newDistance)) {
     return false;
   }
 
@@ -174,9 +162,14 @@ bool processPacket(String packet) {
     return false;
   }
 
+  if (seq.length() > 10) return false;
+  for (unsigned int i = 0; i < seq.length(); ++i) {
+    if (seq[i] < '0' || seq[i] > '9') return false;
+  }
+  errno = 0;
   unsigned long newSequence = strtoul(seq.c_str(), &endPointer, 10);
 
-  if (endPointer == seq.c_str() || *endPointer != '\0') {
+  if (endPointer == seq.c_str() || *endPointer != '\0' || errno == ERANGE) {
     return false;
   }
 
@@ -203,33 +196,53 @@ bool processPacket(String packet) {
 // =====================================================
 
 void receiveLoRa() {
+  static bool discardPacket = false;
+  static uint8_t prefixMatch = 0;
+  if (LoRaSerial.overflow()) {
+    receivedPacket = "";
+    discardPacket = true;
+    prefixMatch = 0;
+  }
   while (LoRaSerial.available()) {
     char c = LoRaSerial.read();
 
     if (c == '\n') {
-      if (receivedPacket.length() > 0) {
+      if (!discardPacket && receivedPacket.length() > 0) {
         Serial.println();
-        Serial.println("DATA DITERIMA:");
+        Serial.println(F("DATA DITERIMA:"));
 
         Serial.println(receivedPacket);
 
         if (processPacket(receivedPacket)) {
-          Serial.println("CRC VALID");
-          Serial.println("DATA BERHASIL DIPROSES");
+          Serial.println(F("CRC VALID"));
+          Serial.println(F("DATA BERHASIL DIPROSES"));
           queueTelemetry();
         } else {
-          Serial.println("DATA DITOLAK");
+          Serial.println(F("DATA DITOLAK"));
         }
 
         receivedPacket = "";
       }
+      receivedPacket = "";
+      discardPacket = false;
+      prefixMatch = 0;
     }
     else if (c != '\r') {
+      static const char prefix[] = "GPS=";
+      prefixMatch = c == prefix[prefixMatch] ? prefixMatch + 1 : c == 'G' ? 1 : 0;
+      if (prefixMatch == 4) {
+        receivedPacket = "GPS=";
+        discardPacket = false;
+        prefixMatch = 0;
+        continue;
+      }
+      if (discardPacket) continue;
       if (receivedPacket.length() < 250) {
         receivedPacket += c;
       } else {
         receivedPacket = "";
-        Serial.println("PAKET TERLALU PANJANG");
+        discardPacket = true;
+        Serial.println(F("PAKET TERLALU PANJANG"));
       }
     }
   }
@@ -255,19 +268,19 @@ void displayGPS() {
   lcd.setCursor(0, 0);
 
   if (gpsStatus == "FIX" && loraConnected) {
-    lcd.print("GPS: TERHUBUNG");
+    lcd.print(F("GPS: TERHUBUNG"));
   } else {
-    lcd.print("GPS: NO FIX");
+    lcd.print(F("GPS: NO FIX"));
   }
 
   lcd.setCursor(0, 1);
 
   if (gpsStatus == "FIX" && loraConnected) {
     lcd.print(latitude.substring(0, 9));
-    lcd.print(",");
+    lcd.print(F(","));
     lcd.print(longitude.substring(0, 6));
   } else {
-    lcd.print("Menunggu GPS...");
+    lcd.print(F("Menunggu GPS..."));
   }
 }
 
@@ -279,22 +292,22 @@ void displayWater() {
   lcd.clear();
 
   lcd.setCursor(0, 0);
-  lcd.print("Jarak: ");
+  lcd.print(F("Jarak: "));
 
   if (distanceCM >= 0 && loraConnected) {
     lcd.print(distanceCM, 1);
-    lcd.print(" cm");
+    lcd.print(F(" cm"));
   } else {
-    lcd.print("-- cm");
+    lcd.print(F("-- cm"));
   }
 
   lcd.setCursor(0, 1);
-  lcd.print("Status: ");
+  lcd.print(F("Status: "));
 
   if (loraConnected) {
     lcd.print(waterStatus);
   } else {
-    lcd.print("LORA PUTUS");
+    lcd.print(F("LORA PUTUS"));
   }
 }
 
@@ -306,21 +319,21 @@ void displaySystem() {
   lcd.clear();
 
   lcd.setCursor(0, 0);
-  lcd.print("Pompa: ");
+  lcd.print(F("Pompa: "));
 
   if (loraConnected) {
     lcd.print(pumpStatus);
   } else {
-    lcd.print("--");
+    lcd.print(F("--"));
   }
 
   lcd.setCursor(0, 1);
 
   if (loraConnected) {
-    lcd.print("LoRa: OK #");
+    lcd.print(F("LoRa: OK #"));
     lcd.print(sequenceNumber);
   } else {
-    lcd.print("LoRa: TERPUTUS");
+    lcd.print(F("LoRa: TERPUTUS"));
   }
 }
 
@@ -338,10 +351,10 @@ void updateLCD() {
   if (!loraConnected) {
     lcd.clear();
     lcd.setCursor(0, 0);
-    lcd.print("LORA TERPUTUS");
+    lcd.print(F("LORA TERPUTUS"));
 
     lcd.setCursor(0, 1);
-    lcd.print("Menunggu data...");
+    lcd.print(F("Menunggu data..."));
 
     return;
   }
@@ -405,38 +418,45 @@ void updateBuzzer() {
 // =====================================================
 
 void setup() {
+  digitalWrite(BUZZER_PIN, LOW);
+  pinMode(BUZZER_PIN, OUTPUT);
   Serial.begin(115200);
 
   LoRaSerial.begin(9600, SWSERIAL_8N1, LORA_RX, LORA_TX, false, 512, 1024);
   receivedPacket.reserve(250);
+  latitude.reserve(20);
+  longitude.reserve(20);
 
   Wire.begin(D2, D1);
 
   lcd.init();
   lcd.backlight();
 
-  pinMode(BUZZER_PIN, OUTPUT);
-  digitalWrite(BUZZER_PIN, LOW);
-
   lcd.clear();
   lcd.setCursor(0, 0);
-  lcd.print("SIAGA-LoRa");
+  lcd.print(F("SIAGA-LoRa"));
   lcd.setCursor(0, 1);
-  lcd.print("Receiver ESP8266");
+  lcd.print(F("Receiver ESP8266"));
 
-  delay(1500);
+  unsigned long startup = millis();
+  while (millis() - startup < 1500) {
+    receiveLoRa();
+    checkLoRa();
+    updateBuzzer();
+    yield();
+  }
 
   lcd.clear();
 
   Serial.println();
-  Serial.println("================================");
-  Serial.println(" SIAGA-LoRa RECEIVER");
-  Serial.println(" NodeMCU ESP8266");
-  Serial.println("================================");
-  Serial.println("LoRa UART : 9600");
-  Serial.println("Serial    : 115200");
-  Serial.println("LCD       : I2C 0x27");
-  Serial.println("================================");
+  Serial.println(F("================================"));
+  Serial.println(F(" SIAGA-LoRa RECEIVER"));
+  Serial.println(F(" NodeMCU ESP8266"));
+  Serial.println(F("================================"));
+  Serial.println(F("LoRa UART : 9600"));
+  Serial.println(F("Serial    : 115200"));
+  Serial.println(F("LCD       : I2C 0x27"));
+  Serial.println(F("================================"));
 
   beginTelemetry();
   lastPacketTime = millis();
@@ -454,6 +474,8 @@ void loop() {
   checkLoRa();
 
   updateLCD();
+
+  receiveLoRa();
 
   updateBuzzer();
 

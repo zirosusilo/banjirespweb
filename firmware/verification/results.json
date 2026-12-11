@@ -1,0 +1,71 @@
+{
+  "measuredAt": "2026-12-11T11:42:07.240Z",
+  "hardware": "No ESP8266 connected; no upload, boot, on-device heap, or on-device latency measurement",
+  "board": "esp8266:esp8266:nodemcuv2 (same defaults before and after, 80 MHz, 32 KiB cache / 32 KiB IRAM)",
+  "firmwareCompiler": "ESP8266 core 3.1.2; xtensa-lx106-elf GCC 10.3.0; LiquidCrystal I2C 1.1.2",
+  "memory": {
+    "before": {
+      "staticDataRamBytes": 30876,
+      "iramCodeBytes": 29791,
+      "instructionCacheReservedBytes": 32768,
+      "iramPlusCacheBytes": 62559,
+      "flashCodeBytes": 269708
+    },
+    "after": {
+      "staticDataRamBytes": 30820,
+      "iramCodeBytes": 29791,
+      "instructionCacheReservedBytes": 32768,
+      "iramPlusCacheBytes": 62559,
+      "flashCodeBytes": 265412
+    }
+  },
+  "desktopVerification": {
+    "checksPassed": 14,
+    "crc": {
+      "iterations": 250000,
+      "packetBytes": 75,
+      "trials": 9,
+      "beforeMedianMs": 332.8919,
+      "afterMedianMs": 69.7634,
+      "beforeBestMs": 317.0045,
+      "afterBestMs": 67.747,
+      "speedup": 4.771727
+    },
+    "backendChecks": "C++ signature matches Node HMAC; real backend accepts payload (204) and rejects replay (409)",
+    "environment": {
+      "platform": "win32",
+      "arch": "x64",
+      "compiler": "g++.exe (MinGW-W64 x86_64-ucrt-posix-seh, built by Brecht Sanders, r3) 16.2.0",
+      "core": "ESP8266 3.1.2",
+      "note": "Desktop model timings, not ESP8266 execution timings"
+    },
+    "baselineHashes": {
+      "siaga_lora_rx.ino": "52727198ca58cfa99e19037a4bcbfcfb9d83bd743d3c71357f42a34298623b49",
+      "telemetry.h": "3f383c96e19b7d0200b2902917d3e829d6dc5c930573c028983ceb698822a836"
+    }
+  },
+  "existingTests": {
+    "command": "npm test",
+    "passed": 11,
+    "failed": 0,
+    "skipped": 0,
+    "baselineRunnerMs": 7512.2245,
+    "afterRunnerMs": 25257.0349,
+    "note": "Suite wall time depends on subprocess startup, filesystem and concurrent compile load; not firmware performance",
+    "preservedSha256": {
+      "tests/server.test.js": "146d58f36b17a8d81ba10d91718a123b924df8c4d4646e6f889693f59b00a236",
+      "tests/setup.test.js": "f5f0a61c3493b1cdc93ecd7f8b9fb551fe9c93fc0095ff450a8ae5fae3d10540",
+      "package.json": "bec21fb53ae97f4e04e131bdc15001409c52593dad147263a2ecef8de6a12124"
+    }
+  },
+  "preservedComments": "All original line comments in receiver sketch and telemetry.h remain byte-for-byte and in order",
+  "sourceSha256": {
+    "packet_crc.h": "4f2b74e9bc1c5f6a3d4a1813477b6c578809fe8761004a2842e99f807e61cd6f",
+    "secrets.example.h": "358910b4e46cd4fb8a39834a1dcbde0aa9bc1c7d10fb45a17ce39bd3c6ae71a7",
+    "siaga_lora_rx.ino": "f053971c884691036861c5cdfc8c55d9dc7632e5c5435535f65d64455018358e",
+    "telemetry.h": "44e8ae70823995ff11d274e9bd48c6b7d69698d719fe33b95977b708135602ad",
+    "telemetry_codec.h": "7edc05a4fc79760d2058ef0e047cf1eedeff2053ca5c6f5583752e49ab52445b",
+    "telemetry_protocol.h": "d2ebdf43005e2864bea3f82038267594d1cbd6cd1ee585955c4640a1ca2dcbcd",
+    "telemetry_tcp.h": "83cf6f34fd3054b53dd241b9eb2ea3e8e0fa97ff35eab094674d5a1d5c146a51"
+  }
+}

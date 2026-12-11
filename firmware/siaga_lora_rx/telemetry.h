@@ -1,6 +1,8 @@
 #pragma once
 
 #include <WiFiUdp.h>
+#include "telemetry_tcp.h"
+#include "telemetry_protocol.h"
 
 // =====================================================
 // TELEMETRI WIFI - JARINGAN LOKAL TANPA INTERNET
@@ -16,7 +18,7 @@
 #define SIAGA_SERVER_HOST ""
 #endif
 
-static WiFiClient telemetryClient;
+static TelemetryTcp telemetryClient;
 static WiFiUDP discoveryUdp;
 static IPAddress serverIp;
 static bool serverIpReady = false;
@@ -27,8 +29,7 @@ static unsigned long lastDiscoveryAt = 0;
 static unsigned long lastWifiTry = 0;
 static unsigned long lastWifiLog = 0;
 static const unsigned long HTTP_INTERVAL = 1000;
-static const unsigned long HTTP_DEADLINE = 1500;
-static const unsigned long HTTP_CONNECT_TIMEOUT = 300;
+static const unsigned long HTTP_DEADLINE = 500;
 static const char DISCOVERY_PREFIX[] = "SIAGA-DISCOVER:";
 static const char DISCOVERY_REPLY[] = "SIAGA-SERVER";
 
@@ -38,47 +39,26 @@ static unsigned long queuedSequence = 0;
 static unsigned long lastHttpAttempt = 0;
 static unsigned long httpStarted = 0;
 static uint32_t httpCounter = 0;
-static String deviceBoot;
-static String serverNonce;
-static String httpRequest;
-static String responseLine;
-static String nonceBody;
+static char deviceBoot[17];
+static char serverNonce[33] = {};
+static char httpRequest[768];
+static size_t requestLength = 0;
+static siaga::TelemetrySigner telemetrySigner;
+static siaga::HttpResponse httpResponse;
+static char queuedGps[6], queuedLatitude[21], queuedLongitude[21], queuedStatus[9], queuedPump[4];
+static float queuedDistance;
 static size_t writtenBytes = 0;
-static size_t responseBytes = 0;
-static uint8_t headerMatch = 0;
-static int responseCode = 0;
-static bool readingHeaders = true;
+static uint8_t httpFailures = 0;
 static bool requestIsSession = false;
-enum TelemetryPhase { TELEMETRY_IDLE, TELEMETRY_SEND, TELEMETRY_RESPONSE };
+enum TelemetryPhase { TELEMETRY_IDLE, TELEMETRY_CONNECT, TELEMETRY_SEND, TELEMETRY_RESPONSE };
 static TelemetryPhase telemetryPhase = TELEMETRY_IDLE;
-
-static String ipText(const IPAddress &address) {
-  return String(address[0]) + "." + String(address[1]) + "." +
-    String(address[2]) + "." + String(address[3]);
-}
 
 static bool parseServerHost() {
   if (strlen(SIAGA_SERVER_HOST) == 0) return false;
   if (serverIp.fromString(SIAGA_SERVER_HOST)) return true;
-  Serial.print("SIAGA_SERVER_HOST bukan IPv4, memakai deteksi otomatis: ");
+  Serial.print(F("SIAGA_SERVER_HOST bukan IPv4, memakai deteksi otomatis: "));
   Serial.println(SIAGA_SERVER_HOST);
   return false;
-}
-
-static bool safeCoordinate(const String &text, float maximum) {
-  if (!text.length() || text.length() > 20) return false;
-  bool dot = false;
-  bool digit = false;
-  for (unsigned int i = 0; i < text.length(); ++i) {
-    char c = text[i];
-    if (c >= '0' && c <= '9') digit = true;
-    else if (c == '-' && i == 0) continue;
-    else if (c == '.' && !dot) dot = true;
-    else return false;
-  }
-  char *end;
-  float value = strtof(text.c_str(), &end);
-  return digit && *end == '\0' && isfinite(value) && fabs(value) <= maximum;
 }
 
 static void startDiscovery() {
@@ -86,7 +66,7 @@ static void startDiscovery() {
   discoveryStarted = discoveryUdp.begin(SIAGA_SERVER_PORT) != 0;
   if (discoveryStarted) {
     lastDiscoveryAt = 0;
-    Serial.println("Mencari server SIAGA di Wi-Fi lewat UDP...");
+    Serial.println(F("Mencari server SIAGA di Wi-Fi lewat UDP..."));
   }
 }
 
@@ -94,10 +74,11 @@ static void updateDiscovery(unsigned long now) {
   if (!discoveryStarted) startDiscovery();
   if (!discoveryStarted) return;
 
-  while (discoveryUdp.parsePacket()) {
+  // Batas datagram mencegah klien UDP menyita seluruh putaran penerimaan LoRa.
+  for (uint8_t packets = 0; packets < 2 && discoveryUdp.parsePacket(); ++packets) {
     char reply[24];
     int length = discoveryUdp.read(reply, sizeof(reply) - 1);
-    if (length <= 0) continue;
+    if (length <= 0 || discoveryUdp.available()) continue;
     reply[length] = '\0';
     if (strcmp(reply, DISCOVERY_REPLY) != 0) continue;
     IPAddress remote = discoveryUdp.remoteIP();
@@ -107,8 +88,8 @@ static void updateDiscovery(unsigned long now) {
     discoveryUdp.stop();
     discoveryStarted = false;
     lastHttpAttempt = now - HTTP_INTERVAL;
-    Serial.print("Server ditemukan: ");
-    Serial.println(ipText(serverIp));
+    Serial.print(F("Server ditemukan: "));
+    Serial.println(serverIp);
     return;
   }
 
@@ -127,32 +108,34 @@ void beginTelemetry() {
   WiFi.setAutoReconnect(true);
   WiFi.begin(SIAGA_WIFI_SSID, SIAGA_WIFI_PASSWORD);
   lastWifiTry = millis();
-  char boot[17];
-  snprintf(boot, sizeof(boot), "%08lx%08lx", (unsigned long)ESP.random(), (unsigned long)ESP.random());
-  deviceBoot = boot;
-  httpRequest.reserve(1024);
-  responseLine.reserve(64);
-  nonceBody.reserve(32);
-  serverNonce.reserve(32);
-  telemetryClient.setTimeout(HTTP_CONNECT_TIMEOUT);
+  snprintf(deviceBoot, sizeof(deviceBoot), "%08lx%08lx", (unsigned long)ESP.random(), (unsigned long)ESP.random());
+  telemetrySigner.begin(SIAGA_SIGNING_KEY);
+  telemetryClient.setTimeout(500);
   serverIpStatic = parseServerHost();
   serverIpReady = serverIpStatic;
-  Serial.print("WiFi station: menyambung ke ");
+  Serial.print(F("WiFi station: menyambung ke "));
   Serial.println(SIAGA_WIFI_SSID);
   if (serverIpStatic) {
-    Serial.print("Server tetap: ");
-    Serial.println(ipText(serverIp));
+    Serial.print(F("Server tetap: "));
+    Serial.println(serverIp);
   } else {
-    Serial.println("Server: deteksi otomatis lewat UDP (atau isi SERVER_HOST di .env)");
+    Serial.println(F("Server: deteksi otomatis lewat UDP (atau isi SERVER_HOST di .env)"));
   }
 }
 
 void queueTelemetry() {
   // Validasi tambahan hanya untuk JSON; logika dan tampilan LoRa tidak diubah.
-  if (!isfinite(distanceCM) || distanceCM > 100000 ||
-      !safeCoordinate(latitude, 90) || !safeCoordinate(longitude, 180)) return;
+  const siaga::TelemetrySample sample = {gpsStatus.c_str(), latitude.c_str(), longitude.c_str(),
+    distanceCM, waterStatus.c_str(), pumpStatus.c_str(), static_cast<uint32_t>(sequenceNumber)};
+  if (!siaga::validSample(sample)) return;
   if (haveSequence && queuedSequence == sequenceNumber) return;
   queuedSequence = sequenceNumber;
+  strcpy(queuedGps, sample.gps);
+  strcpy(queuedLatitude, sample.lat);
+  strcpy(queuedLongitude, sample.lon);
+  strcpy(queuedStatus, sample.status);
+  strcpy(queuedPump, sample.pump);
+  queuedDistance = sample.distance;
   haveSequence = true;
   telemetryPending = true;
 }
@@ -160,42 +143,32 @@ void queueTelemetry() {
 static void finishTelemetry(bool success) {
   telemetryClient.abort();
   if (!success && !requestIsSession && loraConnected) telemetryPending = true;
+  if (success) httpFailures = 0;
+  else if (++httpFailures >= 3) {
+    httpFailures = 0;
+    if (!serverIpStatic) {
+      serverIpReady = false;
+      serverNonce[0] = '\0';
+    }
+  }
   telemetryPhase = TELEMETRY_IDLE;
-  httpRequest = "";
+  requestLength = 0;
 }
 
-static void buildTelemetryRequest() {
-  requestIsSession = serverNonce.length() != 32;
-  httpRequest = requestIsSession ? "GET /api/session HTTP/1.1\r\n" : "POST /api/sensor HTTP/1.1\r\n";
-  httpRequest += "Host: ";
-  httpRequest += ipText(serverIp);
-  httpRequest += ":";
-  httpRequest += String(SIAGA_SERVER_PORT);
-  httpRequest += "\r\nConnection: close\r\nX-API-Key: ";
-  httpRequest += SIAGA_API_KEY;
-  httpRequest += "\r\n";
-  if (!requestIsSession) {
-    String body;
-    body.reserve(220);
-    body = "{\"gps\":\"" + gpsStatus + "\",\"lat\":\"" + latitude + "\",\"lon\":\"" + longitude;
-    body += "\",\"dist\":" + String(distanceCM, 2) + ",\"status\":\"" + waterStatus;
-    body += "\",\"pump\":\"" + pumpStatus + "\",\"seq\":" + String(sequenceNumber) + ",\"rssi\":0}";
-    String counter = String(++httpCounter);
-    String signedText = serverNonce + "\n" + deviceBoot + "\n" + counter + "\n" + body;
-    String signature = experimental::crypto::SHA256::hmac(signedText, SIAGA_SIGNING_KEY, strlen(SIAGA_SIGNING_KEY), 32);
-    signature.toLowerCase();
-    httpRequest += "X-Server-Nonce: " + serverNonce + "\r\nX-Device-Boot: " + deviceBoot;
-    httpRequest += "\r\nX-Counter: " + counter + "\r\nX-Signature: " + signature;
-    httpRequest += "\r\nContent-Type: application/json\r\nContent-Length: " + String(body.length()) + "\r\n\r\n" + body;
-    telemetryPending = false;
-  } else httpRequest += "\r\n";
+static bool buildTelemetryRequest() {
+  requestIsSession = !serverNonce[0];
+  char host[16];
+  snprintf(host, sizeof(host), "%u.%u.%u.%u", serverIp[0], serverIp[1], serverIp[2], serverIp[3]);
+  const siaga::TelemetrySample sample = {queuedGps, queuedLatitude, queuedLongitude,
+    queuedDistance, queuedStatus, queuedPump, static_cast<uint32_t>(queuedSequence)};
+  if (!requestIsSession) ++httpCounter;
+  requestLength = siaga::buildHttpRequest(httpRequest, sizeof(httpRequest), host, SIAGA_SERVER_PORT,
+    SIAGA_API_KEY, serverNonce, deviceBoot, httpCounter, telemetrySigner, sample);
+  if (!requestLength) return false;
+  if (!requestIsSession) telemetryPending = false;
   writtenBytes = 0;
-  responseBytes = 0;
-  responseCode = 0;
-  responseLine = "";
-  nonceBody = "";
-  headerMatch = 0;
-  readingHeaders = true;
+  httpResponse.reset(requestIsSession);
+  return true;
 }
 
 void updateTelemetry() {
@@ -210,7 +183,7 @@ void updateTelemetry() {
           discoveryStarted = false;
         }
       }
-      Serial.println("WiFi terputus; telemetri menunggu koneksi kembali.");
+      Serial.println(F("WiFi terputus; telemetri menunggu koneksi kembali."));
     }
     if (telemetryPhase != TELEMETRY_IDLE) finishTelemetry(false);
     if (now - lastWifiTry > 20000) {
@@ -219,13 +192,13 @@ void updateTelemetry() {
     }
     if (now - lastWifiLog > 10000) {
       lastWifiLog = now;
-      Serial.println("WiFi: belum tersambung; LoRa dan LCD tetap aktif.");
+      Serial.println(F("WiFi: belum tersambung; LoRa dan LCD tetap aktif."));
     }
     return;
   }
   if (!networkReady) {
     networkReady = true;
-    Serial.print("WiFi terhubung. IP ESP: ");
+    Serial.print(F("WiFi terhubung. IP ESP: "));
     Serial.println(WiFi.localIP());
     if (!serverIpReady) startDiscovery();
   }
@@ -233,7 +206,8 @@ void updateTelemetry() {
     updateDiscovery(now);
     if (!serverIpReady) return;
   }
-  if (telemetryPhase != TELEMETRY_IDLE && now - httpStarted > HTTP_DEADLINE) {
+  telemetryClient.poll();
+  if (telemetryPhase != TELEMETRY_IDLE && now - httpStarted >= HTTP_DEADLINE) {
     finishTelemetry(false);
     return;
   }
@@ -241,66 +215,42 @@ void updateTelemetry() {
     if (!telemetryPending || !loraConnected || now - lastHttpAttempt < HTTP_INTERVAL ||
         receivedPacket.length() || LoRaSerial.available()) return;
     if (httpCounter == 0xffffffff) {
-      char boot[17];
-      snprintf(boot, sizeof(boot), "%08lx%08lx", (unsigned long)ESP.random(), (unsigned long)ESP.random());
-      deviceBoot = boot;
+      snprintf(deviceBoot, sizeof(deviceBoot), "%08lx%08lx", (unsigned long)ESP.random(), (unsigned long)ESP.random());
       httpCounter = 0;
     }
     lastHttpAttempt = now;
     httpStarted = now;
-    telemetryClient.setTimeout(HTTP_CONNECT_TIMEOUT);
-    if (!telemetryClient.connect(serverIp, SIAGA_SERVER_PORT)) return;
-    telemetryClient.setTimeout(500);
-    telemetryClient.setNoDelay(true);
-    receiveLoRa();
-    buildTelemetryRequest();
+    requestIsSession = !serverNonce[0];
+    if (!telemetryClient.connect(serverIp, SIAGA_SERVER_PORT)) { finishTelemetry(false); return; }
+    telemetryPhase = TELEMETRY_CONNECT;
+    return;
+  }
+  if (telemetryPhase == TELEMETRY_CONNECT) {
+    if (!telemetryClient.active()) { finishTelemetry(false); return; }
+    if (!telemetryClient.connected()) return;
+    if (!buildTelemetryRequest()) { finishTelemetry(false); return; }
     telemetryPhase = TELEMETRY_SEND;
     return;
   }
   if (telemetryPhase == TELEMETRY_SEND) {
     if (!telemetryClient.connected()) { finishTelemetry(false); return; }
-    int capacity = telemetryClient.availableForWrite();
-    if (capacity <= 0) return;
-    size_t remaining = httpRequest.length() - writtenBytes;
+    size_t remaining = requestLength - writtenBytes;
     size_t chunk = remaining < 256 ? remaining : 256;
-    if ((size_t)capacity < chunk) chunk = capacity;
-    writtenBytes += telemetryClient.write((const uint8_t *)httpRequest.c_str() + writtenBytes, chunk);
-    if (writtenBytes == httpRequest.length()) telemetryPhase = TELEMETRY_RESPONSE;
+    writtenBytes += telemetryClient.write(httpRequest + writtenBytes, chunk);
+    if (writtenBytes == requestLength) telemetryPhase = TELEMETRY_RESPONSE;
     return;
   }
   // Maksimal 128 byte per loop sehingga RX LoRa, buzzer, dan LCD tetap dilayani.
   for (uint16_t i = 0; i < 128 && telemetryClient.available(); ++i) {
-    char c = telemetryClient.read();
-    if (++responseBytes > 4096) { finishTelemetry(false); return; }
-    if (!responseCode) {
-      if (c == '\n') {
-        responseCode = responseLine.substring(9, 12).toInt();
-        if (!responseLine.startsWith("HTTP/1.") || responseCode < 100) { finishTelemetry(false); return; }
-      } else if (responseLine.length() < 64) responseLine += c;
+    const siaga::HttpResponse::Result result = httpResponse.consume(telemetryClient.read());
+    if (result == siaga::HttpResponse::MORE) continue;
+    if (result == siaga::HttpResponse::ACCEPTED && requestIsSession) strcpy(serverNonce, httpResponse.nonce());
+    if (result == siaga::HttpResponse::REJECTED) {
+      if (httpResponse.code() == 409) serverNonce[0] = '\0';
+      Serial.printf("Telemetri HTTP: %u\n", httpResponse.code());
     }
-    if (readingHeaders) {
-      const char *end = "\r\n\r\n";
-      headerMatch = c == end[headerMatch] ? headerMatch + 1 : c == '\r' ? 1 : 0;
-      if (headerMatch == 4) {
-        readingHeaders = false;
-        if (!requestIsSession) {
-          if (responseCode == 409) serverNonce = "";
-          bool ok = responseCode == 204;
-          if (!ok) Serial.printf("Telemetri HTTP: %d\n", responseCode);
-          finishTelemetry(ok);
-          return;
-        }
-        if (responseCode != 200) { finishTelemetry(false); return; }
-      }
-    } else if (requestIsSession) {
-      if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))) { finishTelemetry(false); return; }
-      nonceBody += c;
-      if (nonceBody.length() == 32) {
-        serverNonce = nonceBody;
-        finishTelemetry(true);
-        return;
-      }
-    }
+    finishTelemetry(result == siaga::HttpResponse::ACCEPTED);
+    return;
   }
   if (!telemetryClient.connected() && !telemetryClient.available()) finishTelemetry(false);
 }
