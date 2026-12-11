@@ -1,17 +1,37 @@
 #pragma once
 
+#include <WiFiUdp.h>
+
 // =====================================================
 // TELEMETRI WIFI - JARINGAN LOKAL TANPA INTERNET
 // =====================================================
-// HTTP dikirim bertahap. Tidak ada loop tunggu respons atau delay tambahan.
-// TCP connect dibatasi 25 ms; RX LoRa dikuras lagi segera sesudahnya.
-// Satu snapshot terbaru menggantikan antrean lama agar RAM tetap terbatas.
+// Laptop dan ESP8266 tersambung ke Wi-Fi/hotspot yang sama.
+// Server dapat diisi tetap lewat SIAGA_SERVER_HOST atau ditemukan otomatis
+// lewat UDP. HTTP dikirim bertahap tanpa menunggu respons secara blocking.
+
+#ifndef SIAGA_WIFI_SSID
+#error "SIAGA_WIFI_SSID belum ada. Jalankan npm run setup atau mulai.bat untuk membuat secrets.h."
+#endif
+#ifndef SIAGA_SERVER_HOST
+#define SIAGA_SERVER_HOST ""
+#endif
 
 static WiFiClient telemetryClient;
-static const IPAddress SERVER_IP(192, 168, 4, 2);
-static const unsigned long HTTP_INTERVAL = 1000;
-static const unsigned long HTTP_DEADLINE = 500;
+static WiFiUDP discoveryUdp;
+static IPAddress serverIp;
+static bool serverIpReady = false;
+static bool serverIpStatic = false;
+static bool discoveryStarted = false;
 static bool networkReady = false;
+static unsigned long lastDiscoveryAt = 0;
+static unsigned long lastWifiTry = 0;
+static unsigned long lastWifiLog = 0;
+static const unsigned long HTTP_INTERVAL = 1000;
+static const unsigned long HTTP_DEADLINE = 1500;
+static const unsigned long HTTP_CONNECT_TIMEOUT = 300;
+static const char DISCOVERY_PREFIX[] = "SIAGA-DISCOVER:";
+static const char DISCOVERY_REPLY[] = "SIAGA-SERVER";
+
 static bool telemetryPending = false;
 static bool haveSequence = false;
 static unsigned long queuedSequence = 0;
@@ -32,6 +52,19 @@ static bool requestIsSession = false;
 enum TelemetryPhase { TELEMETRY_IDLE, TELEMETRY_SEND, TELEMETRY_RESPONSE };
 static TelemetryPhase telemetryPhase = TELEMETRY_IDLE;
 
+static String ipText(const IPAddress &address) {
+  return String(address[0]) + "." + String(address[1]) + "." +
+    String(address[2]) + "." + String(address[3]);
+}
+
+static bool parseServerHost() {
+  if (strlen(SIAGA_SERVER_HOST) == 0) return false;
+  if (serverIp.fromString(SIAGA_SERVER_HOST)) return true;
+  Serial.print("SIAGA_SERVER_HOST bukan IPv4, memakai deteksi otomatis: ");
+  Serial.println(SIAGA_SERVER_HOST);
+  return false;
+}
+
 static bool safeCoordinate(const String &text, float maximum) {
   if (!text.length() || text.length() > 20) return false;
   bool dot = false;
@@ -48,13 +81,52 @@ static bool safeCoordinate(const String &text, float maximum) {
   return digit && *end == '\0' && isfinite(value) && fabs(value) <= maximum;
 }
 
+static void startDiscovery() {
+  if (discoveryStarted) return;
+  discoveryStarted = discoveryUdp.begin(SIAGA_SERVER_PORT) != 0;
+  if (discoveryStarted) {
+    lastDiscoveryAt = 0;
+    Serial.println("Mencari server SIAGA di Wi-Fi lewat UDP...");
+  }
+}
+
+static void updateDiscovery(unsigned long now) {
+  if (!discoveryStarted) startDiscovery();
+  if (!discoveryStarted) return;
+
+  while (discoveryUdp.parsePacket()) {
+    char reply[24];
+    int length = discoveryUdp.read(reply, sizeof(reply) - 1);
+    if (length <= 0) continue;
+    reply[length] = '\0';
+    if (strcmp(reply, DISCOVERY_REPLY) != 0) continue;
+    IPAddress remote = discoveryUdp.remoteIP();
+    if (remote == IPAddress(0, 0, 0, 0)) continue;
+    serverIp = remote;
+    serverIpReady = true;
+    discoveryUdp.stop();
+    discoveryStarted = false;
+    lastHttpAttempt = now - HTTP_INTERVAL;
+    Serial.print("Server ditemukan: ");
+    Serial.println(ipText(serverIp));
+    return;
+  }
+
+  if (now - lastDiscoveryAt < 3000) return;
+  lastDiscoveryAt = now;
+  discoveryUdp.beginPacket(IPAddress(255, 255, 255, 255), SIAGA_SERVER_PORT);
+  discoveryUdp.write((const uint8_t *)DISCOVERY_PREFIX, strlen(DISCOVERY_PREFIX));
+  discoveryUdp.write((const uint8_t *)SIAGA_API_KEY, strlen(SIAGA_API_KEY));
+  discoveryUdp.endPacket();
+}
+
 void beginTelemetry() {
   WiFi.persistent(false);
-  WiFi.mode(WIFI_AP);
-  IPAddress ap(192, 168, 4, 1);
-  // softAPConfig menyediakan DHCP .100–.200; .2 dicadangkan manual untuk laptop.
-  bool configured = WiFi.softAPConfig(ap, ap, IPAddress(255, 255, 255, 0));
-  networkReady = configured && WiFi.softAP("SIAGA-LoRa-AP", SIAGA_WIFI_PASSWORD, 1, false, 8);
+  WiFi.mode(WIFI_STA);
+  WiFi.hostname("siaga-lora-rx");
+  WiFi.setAutoReconnect(true);
+  WiFi.begin(SIAGA_WIFI_SSID, SIAGA_WIFI_PASSWORD);
+  lastWifiTry = millis();
   char boot[17];
   snprintf(boot, sizeof(boot), "%08lx%08lx", (unsigned long)ESP.random(), (unsigned long)ESP.random());
   deviceBoot = boot;
@@ -62,8 +134,17 @@ void beginTelemetry() {
   responseLine.reserve(64);
   nonceBody.reserve(32);
   serverNonce.reserve(32);
-  telemetryClient.setTimeout(500);
-  Serial.println(networkReady ? "WiFi AP siap: SIAGA-LoRa-AP, server 192.168.4.2" : "WiFi AP gagal; LoRa dan LCD tetap aktif");
+  telemetryClient.setTimeout(HTTP_CONNECT_TIMEOUT);
+  serverIpStatic = parseServerHost();
+  serverIpReady = serverIpStatic;
+  Serial.print("WiFi station: menyambung ke ");
+  Serial.println(SIAGA_WIFI_SSID);
+  if (serverIpStatic) {
+    Serial.print("Server tetap: ");
+    Serial.println(ipText(serverIp));
+  } else {
+    Serial.println("Server: deteksi otomatis lewat UDP (atau isi SERVER_HOST di .env)");
+  }
 }
 
 void queueTelemetry() {
@@ -86,7 +167,9 @@ static void finishTelemetry(bool success) {
 static void buildTelemetryRequest() {
   requestIsSession = serverNonce.length() != 32;
   httpRequest = requestIsSession ? "GET /api/session HTTP/1.1\r\n" : "POST /api/sensor HTTP/1.1\r\n";
-  httpRequest += "Host: 192.168.4.2:";
+  httpRequest += "Host: ";
+  httpRequest += ipText(serverIp);
+  httpRequest += ":";
   httpRequest += String(SIAGA_SERVER_PORT);
   httpRequest += "\r\nConnection: close\r\nX-API-Key: ";
   httpRequest += SIAGA_API_KEY;
@@ -117,14 +200,46 @@ static void buildTelemetryRequest() {
 
 void updateTelemetry() {
   unsigned long now = millis();
-  if (!networkReady) return;
+  if (WiFi.status() != WL_CONNECTED) {
+    if (networkReady) {
+      networkReady = false;
+      if (!serverIpStatic) {
+        serverIpReady = false;
+        if (discoveryStarted) {
+          discoveryUdp.stop();
+          discoveryStarted = false;
+        }
+      }
+      Serial.println("WiFi terputus; telemetri menunggu koneksi kembali.");
+    }
+    if (telemetryPhase != TELEMETRY_IDLE) finishTelemetry(false);
+    if (now - lastWifiTry > 20000) {
+      lastWifiTry = now;
+      WiFi.begin(SIAGA_WIFI_SSID, SIAGA_WIFI_PASSWORD);
+    }
+    if (now - lastWifiLog > 10000) {
+      lastWifiLog = now;
+      Serial.println("WiFi: belum tersambung; LoRa dan LCD tetap aktif.");
+    }
+    return;
+  }
+  if (!networkReady) {
+    networkReady = true;
+    Serial.print("WiFi terhubung. IP ESP: ");
+    Serial.println(WiFi.localIP());
+    if (!serverIpReady) startDiscovery();
+  }
+  if (!serverIpReady) {
+    updateDiscovery(now);
+    if (!serverIpReady) return;
+  }
   if (telemetryPhase != TELEMETRY_IDLE && now - httpStarted > HTTP_DEADLINE) {
     finishTelemetry(false);
     return;
   }
   if (telemetryPhase == TELEMETRY_IDLE) {
     if (!telemetryPending || !loraConnected || now - lastHttpAttempt < HTTP_INTERVAL ||
-        receivedPacket.length() || LoRaSerial.available() || WiFi.softAPgetStationNum() == 0) return;
+        receivedPacket.length() || LoRaSerial.available()) return;
     if (httpCounter == 0xffffffff) {
       char boot[17];
       snprintf(boot, sizeof(boot), "%08lx%08lx", (unsigned long)ESP.random(), (unsigned long)ESP.random());
@@ -133,9 +248,8 @@ void updateTelemetry() {
     }
     lastHttpAttempt = now;
     httpStarted = now;
-    // Dibatasi lebih ketat untuk tahap koneksi; respons tidak ditunggu secara blocking.
-    telemetryClient.setTimeout(25);
-    if (!telemetryClient.connect(SERVER_IP, SIAGA_SERVER_PORT)) return;
+    telemetryClient.setTimeout(HTTP_CONNECT_TIMEOUT);
+    if (!telemetryClient.connect(serverIp, SIAGA_SERVER_PORT)) return;
     telemetryClient.setTimeout(500);
     telemetryClient.setNoDelay(true);
     receiveLoRa();

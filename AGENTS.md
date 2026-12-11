@@ -7,9 +7,9 @@ You are an IoT & Fullstack Systems Engineer building the **SIAGA-LoRa** flood ea
 Read the existing ESP8266 receiver sketch and add Wi-Fi + HTTP POST telemetry capabilities with the following strict constraints:
 1. **DO NOT REMOVE OR ALTER EXISTING COMMENTS**: Keep every existing section header (`// ====...`), pin comment, and logic comment intact in Indonesian.
 2. **PRESERVE ALL EXISTING FUNCTIONALITY**: Keep `calculateCRC16`, `getField`, `processPacket`, `receiveLoRa`, `checkLoRa`, `displayGPS`, `displayWater`, `displaySystem`, `updateLCD`, and `updateBuzzer` working identically.
-3. **Network Architecture (Offline-First & Static IP)**:
-   - Configure ESP8266 as a Wi-Fi Access Point (`WiFi.softAP`) with WPA2 password protection (`SSID: "SIAGA-LoRa-AP"`), OR support fallback to `ESP8266WiFiMulti`.
-   - Target server IP is static (`http://192.168.4.2:3000/api/sensor`) when laptop connects as the first AP client.
+3. **Network Architecture (Same Wi-Fi/Hotspot, Configurable)**:
+   - Configure ESP8266 as a Wi-Fi **station** (`WiFi.mode(WIFI_STA)`) that joins the same Wi-Fi/hotspot as the laptop server using `WIFI_SSID` and `WIFI_PASSWORD` from `.env`/`secrets.h`.
+   - Server address is configurable via `SERVER_HOST`; when empty, the ESP discovers the laptop automatically over UDP on the server port. No static IP configuration is required on the laptop.
 4. **Non-Blocking & LoRa Buffer Protection**:
    - `SoftwareSerial` on `D5/D6` is sensitive to blocking delays. Send HTTP POST data **only** when a new valid CRC packet is received (or throttled to max 1 request per 1000ms) and set a tight HTTP client timeout (`setTimeout(500)`) so `receiveLoRa()` is never starved.
    - Include `X-API-Key` header in every POST request.

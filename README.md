@@ -2,7 +2,7 @@
 
 Dashboard peringatan banjir lokal berbahasa Indonesia untuk ESP8266. Server, tampilan, demo, grafik, suara, dan log berjalan tanpa layanan cloud atau internet. Internet hanya diperlukan **di komputer pembuat paket offline**, untuk mengambil Node.js resmi beserta checksum SHA-256 dan mengunduh Express saat mempersiapkan aplikasi.
 
-**Untuk instruksi instalasi langkah demi langkah, lihat [`INSTALASI.md`](INSTALASI.md).** Panduan tersebut mencakup pembuatan ZIP offline, instalasi laptop tanpa internet, koneksi Wi-Fi dan IP statis, pengunggahan firmware, demo, log, serta pemecahan masalah.
+**Untuk instruksi instalasi langkah demi langkah, lihat [`INSTALASI.md`](INSTALASI.md).** Panduan tersebut mencakup pembuatan ZIP offline, instalasi laptop tanpa internet, koneksi Wi-Fi/hotspot bersama, pengunggahan firmware, demo, log, serta pemecahan masalah.
 
 ## Menjalankan di Windows x64 — dua perintah
 
@@ -20,25 +20,38 @@ Expand-Archive .\SIAGA-LoRa-Windows-x64.zip .\SIAGA-LoRa
 & .\SIAGA-LoRa\mulai.bat
 ```
 
-Saat pertama dijalankan, `mulai.bat` membuat rahasia berbeda secara acak untuk kunci API, tanda tangan sensor, dan Wi-Fi. `.env` serta `firmware\siaga_lora_rx\secrets.h` tersimpan hanya di komputer tujuan dan tidak dimasukkan ke ZIP. Alamat laptop, URL dashboard dan sandi Wi-Fi ditampilkan di konsol operator saat startup. Jaga konsol startup agar tidak terlihat oleh tamu. Simpan sandi; kunci pada firmware dibuat dari konfigurasi `.env` yang sama.
+Saat pertama dijalankan, `mulai.bat` membuat kunci API dan tanda tangan sensor secara acak, lalu menanyakan nama serta sandi Wi-Fi/hotspot yang dipakai bersama oleh laptop dan ESP8266. `.env` serta `firmware\siaga_lora_rx\secrets.h` tersimpan hanya di komputer tujuan dan tidak dimasukkan ke ZIP. Alamat dashboard di jaringan ditampilkan di konsol operator saat startup. Jaga konsol startup agar tidak terlihat oleh tamu. Kunci pada firmware dibuat dari konfigurasi `.env` yang sama.
 
 Untuk menguji langsung dari folder sumber yang membutuhkan konfigurasi: jalankan `npm install`, `npm run setup`, lalu `npm start`. Untuk komputer yang sengaja tidak mendapatkan Node.js atau internet, gunakan ZIP mandiri di atas. Simpan ZIP, salinan cadangan dan sandinya secara pribadi.
 
-## Wi-Fi privat dan delapan perangkat
+## Wi-Fi/hotspot bersama
 
-1. Sambungkan laptop ke Wi-Fi **SIAGA-LoRa-AP** memakai sandi dari `WIFI_PASSWORD` pada `.env` lokal; jawab “tetap sambungkan” bila Windows menyebut jaringan tanpa internet.
-2. Di PowerShell **Administrator**, jalankan skrip pada adapter Wi-Fi yang tersambung. Skrip menolak mengubah adaptor dengan IP statis lain dan membatasi firewall ke jaringan lokal:
+Laptop server dan ESP8266 harus tersambung ke **jaringan Wi-Fi atau hotspot yang sama**. Tidak ada Access Point bawaan ESP8266 dan tidak perlu mengatur IP statis.
+
+1. Isi `.env` pada laptop:
+
+   ```dotenv
+   WIFI_SSID="Nama hotspot/Wi-Fi"
+   WIFI_PASSWORD="Sandi hotspot/Wi-Fi"
+   SERVER_HOST=
+   ```
+
+   `SERVER_HOST` boleh dikosongkan. ESP8266 akan menemukan alamat laptop secara otomatis lewat UDP pada port yang sama. Jika deteksi otomatis tidak tersedia di jaringan Anda, isi dengan alamat IPv4 laptop, misalnya `SERVER_HOST=192.168.1.10`.
+
+2. Jalankan `mulai.bat`. Pada instalasi lama yang belum memiliki `WIFI_SSID`, skrip akan menanyakan SSID, sandi, dan alamat server sekali, lalu memperbarui `.env` serta `firmware\siaga_lora_rx\secrets.h`. Unggah ulang firmware setelah nilai Wi-Fi berubah.
+
+3. Di PowerShell **Administrator**, izinkan port dashboard pada firewall untuk subnet lokal:
 
    ```powershell
    Set-ExecutionPolicy -Scope Process Bypass
    .\windows\atur-jaringan.ps1 -InterfaceAlias "Wi-Fi"
    ```
 
-   Lihat `Get-NetAdapter` untuk nama adapter lain. Dashboard HP: `http://192.168.4.2:3000`. Setelah acara, pulihkan adapter DHCP dengan `-PulihkanDHCP`, atau pulihkan pengaturan manual sebelumnya melalui Pengaturan Windows.
+   Lihat `Get-NetAdapter` untuk nama adapter lain. Skrip menampilkan alamat dashboard, misalnya `http://192.168.1.10:3000`. Untuk menghapus aturan, tambahkan `-Pulihkan`.
 
-ESP8266 menyediakan paling banyak **delapan sambungan Wi-Fi sekaligus**: satu laptop dan maksimal tujuh HP. Batas ini termasuk pembaca lain dan perangkat yang belum terputus. Password WPA2 dan batas perangkat membantu melindungi jaringan. Jangan tampilkan atau membagikan password maupun berkas rahasia kepada pengunjung.
+4. Sambungkan ponsel pengunjung ke Wi-Fi/hotspot yang sama, lalu buka alamat dashboard yang ditampilkan server. Jumlah penonton mengikuti batas `MAX_VIEWERS` dan kemampuan jaringan.
 
-Pastikan laptop aktif, sudah tersambung, dan `mulai.bat` masih berjalan. Status hidup dashboard merujuk pada pembaruan melalui server laptop, sedangkan status LoRa merujuk pada paket terbaru receiver. Data lama tetap kelihatan dengan tanda **DATA TERAKHIR**, waktu, pemberitahuan dan toast saat paket berhenti, lalu toast pemulihan saat paket kembali.
+Pastikan laptop aktif, tersambung ke Wi-Fi yang sama, dan `mulai.bat` masih berjalan. Status hidup dashboard merujuk pada pembaruan melalui server laptop, sedangkan status LoRa merujuk pada paket terbaru receiver. Data lama tetap kelihatan dengan tanda **DATA TERAKHIR**, waktu, pemberitahuan dan toast saat paket berhenti, lalu toast pemulihan saat paket kembali.
 
 ## Demo yang tidak mencampur data nyata
 
@@ -62,25 +75,41 @@ Sebaiknya atur waktu Windows sebelum acara. Waktu log ISO berasal dari jam siste
 
 Receiver berada di `firmware\siaga_lora_rx\siaga_lora_rx.ino`. Jalankan `mulai.bat` sekali untuk membuat `firmware\siaga_lora_rx\secrets.h` dari `.env` **sebelum** mengunggah sketch. Jangan salin sketch ke folder publik dan jangan masukkan `secrets.h` ke paket, tangkapan layar atau repositori. Hapus `.env` dan `secrets.h` sebelum membagikan folder sumber. Pembuat paket offline secara sengaja mengeluarkan keduanya.
 
-Sketch mempertahankan fungsi layar, CRC, buzzer dan penerimaan LoRa. Satu paket CRC-valid terbaru dikirim tiap paling cepat satu detik; tidak ada penantian respons HTTP dalam pembacaan serial. Klien menulis data sedikit-sedikit, membatasi umur permintaan menjadi 500 ms dan melayani lagi serial LoRa di setiap putaran. Sambungkan perangkat pembaca NodeMCU pada jaringan Wi-Fi tersebut dan atur alamat IPv4 laptop `192.168.4.2`. Pasang dukungan ESP8266 dan pustaka LCD I²C yang dipakai sketch di Arduino IDE. Periksa log Serial Monitor dan terima satu paket uji sebelum pemasangan lapangan.
+Sketch mempertahankan fungsi layar, CRC, buzzer dan penerimaan LoRa. Perangkat masuk sebagai klien Wi-Fi biasa, menyambung ke `WIFI_SSID` dengan `WIFI_PASSWORD`, lalu mengirim satu paket CRC-valid terbaru tiap paling cepat satu detik. Alamat server diambil dari `SERVER_HOST` bila diisi, atau ditemukan otomatis lewat UDP. Tidak ada penantian respons HTTP yang panjang; koneksi dibatasi 300 ms dan serial LoRa dilayani lagi di setiap putaran. Pasang dukungan ESP8266, `ESP8266WiFi`, `WiFiUdp`, `Crypto`, dan pustaka LCD I²C yang dipakai sketch di Arduino IDE. Periksa Serial Monitor: firmware mencetak status Wi-Fi, IP ESP8266, dan alamat server yang ditemukan.
 
-> **Batas sistem:** jaringan lokal dan catu daya harus tetap berjalan. Wi-Fi WPA2, kunci API, HMAC, perlindungan pengiriman ulang, batas input dan firewall membatasi akses sesuai rancangan. Sambungan HTTP lokal tidak terenkripsi dari ujung ke ujung. Untuk informasi yang harus dirahasiakan dari klien Wi-Fi, gunakan gateway TLS yang dikelola dan uji secara khusus.
+> **Batas sistem:** jaringan lokal dan catu daya harus tetap berjalan. Wi-Fi hotspot/WPA2, kunci API, HMAC, perlindungan pengiriman ulang, batas input dan firewall membatasi akses sesuai rancangan. Sambungan HTTP lokal tidak terenkripsi dari ujung ke ujung. Untuk informasi yang harus dirahasiakan dari klien Wi-Fi, gunakan gateway TLS yang dikelola dan uji secara khusus.
 
 
 ## Konfigurasi privat
 
-`.env` berisi `API_KEY`, `SIGNING_KEY`, dan `WIFI_PASSWORD`. Saat merotasi salah satu kunci, simpan `.env`, hapus `firmware\siaga_lora_rx\secrets.h` lalu mulai ulang aplikasi agar berkas header firmware digenerate ulang. **Unggah ulang receiver setelah kunci berubah.** Buat ZIP baru setelah sinkronisasi bila mengganti kunci pada paket yang belum dipakai. Data hanya dibagikan kepada klien pada jaringan lokal; API penerimaan sensor memvalidasi isi, memverifikasi HMAC-SHA-256, menerima urutan counter baru sekali, dan membatasi frekuensi per IP.
+`.env` berisi `WIFI_SSID`, `WIFI_PASSWORD`, `SERVER_HOST`, `API_KEY`, dan `SIGNING_KEY`. Setelah konfigurasi disimpan, jalankan `mulai.bat` untuk menyinkronkan `firmware\siaga_lora_rx\secrets.h` secara otomatis. **Unggah ulang receiver setelah SSID, sandi Wi-Fi, atau kunci berubah.** Data hanya dibagikan kepada klien pada jaringan lokal; API penerimaan sensor memvalidasi isi, memverifikasi HMAC-SHA-256, menerima urutan counter baru sekali, dan membatasi frekuensi per IP.
+
+### Menggunakan Wi-Fi/hotspot sendiri
+
+`WIFI_SSID` harus 1–32 karakter. `WIFI_PASSWORD` harus **8–63 karakter ASCII yang dapat dicetak**, termasuk huruf, angka, spasi, dan simbol. Buka `.env` (bukan `.env.example`) di folder instalasi, lalu ubah baris berikut. Contoh format, bukan nilai yang harus digunakan:
+
+```dotenv
+WIFI_SSID="Hotspot HP Saya"
+WIFI_PASSWORD="Sandi pilihan Anda!42"
+SERVER_HOST=
+```
+
+Gunakan tanda kutip agar karakter `#` dan spasi terbaca sebagai bagian nilai. Tanda kutip pembungkus bukan bagian sandi. Jika sandi berisi kutip ganda, gunakan kutip tunggal sebagai pembungkus, misalnya `WIFI_PASSWORD='Pintu"air#42'`. Tab, baris baru, dan karakter non-ASCII seperti emoji tidak didukung.
+
+`SERVER_HOST` kosong berarti deteksi otomatis. Jika jaringan memblokir broadcast UDP, isi dengan alamat IPv4 laptop dari konsol startup, misalnya `SERVER_HOST=192.168.1.10`.
+
+Hentikan server dengan `Ctrl+C`, simpan `.env`, jalankan `mulai.bat`, lalu unggah ulang sketch receiver dari folder instalasi yang sama. Sambungkan kembali laptop dan ponsel ke Wi-Fi/hotspot tersebut. Tidak perlu menghapus `.env` atau `secrets.h`, dan tidak perlu mengubah `API_KEY` maupun `SIGNING_KEY`; biarkan kedua kunci tersebut berupa nilai acak yang sudah dibuat.
 
 ## Pemecahan masalah
 
-- Jika orang lain sudah terhubung, maks. satu laptop + tujuh HP; putuskan perangkat yang tidak diperlukan.
-- Koneksi internet dialihkan: putuskan sambungan jaringan internet lama dan pilih **tetap sambungkan**. GPS, dashboard, log, grafik dan bunyi alarm tetap berjalan lokal.
-- HP tidak dapat membuka dashboard: pastikan laptop `192.168.4.2`, `mulai.bat` berjalan pada port 3000, dan firewall laptop membolehkan jaringan lokal. Jalankan skrip jaringan sekali pada adapter Wi-Fi yang benar.
+- Dashboard tetap **Menunggu data**: pastikan laptop dan ESP8266 tersambung ke SSID yang sama, `secrets.h` sudah dibuat ulang dari `.env` dan firmware sudah diunggah ulang, lalu periksa Serial Monitor untuk `WiFi terhubung`, IP ESP8266, dan `Server ditemukan`. Jika server tidak ditemukan, matikan isolasi klien/AP isolation pada hotspot atau isi `SERVER_HOST` dengan alamat IPv4 laptop lalu unggah ulang.
+- HP tidak dapat membuka dashboard: pastikan server menampilkan alamat Wi-Fi, `mulai.bat` berjalan pada port 3000, dan firewall laptop membolehkan TCP+UDP port 3000 untuk subnet lokal. Jalankan `windows\atur-jaringan.ps1` pada adapter Wi-Fi yang benar.
 - “Kunci sensor tidak valid” atau `401`: `.env` dan `secrets.h`/receiver tidak lagi cocok. Jalankan skrip setup; unggah ulang receiver.
-- Upload firmware gagal: pastikan dukungan ESP8266 yang dipasang memuat SoftwareSerial ESP8266 terkini serta library `LiquidCrystal_I2C`; upload sketch **dari** folder bernama sama seperti `.ino`.
+- Pesan `WIFI_SSID` atau `WIFI_PASSWORD`: isi nama dan sandi Wi-Fi/hotspot yang sama dengan laptop. Sandi 8–63 karakter ASCII; bungkus spasi atau `#` dengan tanda kutip. Jika instalasi lama tidak menanyakan SSID, perbarui `scripts\setup.js` dari versi terbaru.
+- Upload firmware gagal: pastikan dukungan ESP8266 yang dipasang memuat `SoftwareSerial`, `ESP8266WiFi`, `WiFiUdp`, dan `Crypto`, serta library `LiquidCrystal_I2C`; upload sketch **dari** folder bernama sama seperti `.ino`.
 - Status LoRa terhenti: periksa catu daya transmitter/receiver, baud UART 9600, antena, format field dan CRC, lalu lihat serial monitor.
 - Untuk keluar, tekan `Ctrl+C` pada jendela server. Log yang telah ditulis akan tetap tersimpan.
 
 ## Pemeriksaan
 
-`npm test` menguji autentikasi, validasi, tanda tangan, penolakan replay, pemulihan log, pembatasan origin dan pembatasan akses berkas. Jalankan perintah ini di folder kerja yang dependensinya terpasang.
+`npm test` menguji autentikasi, validasi, tanda tangan, penolakan replay, pemulihan log, pembatasan origin, pembatasan akses berkas, dan deteksi server UDP. Jalankan perintah ini di folder kerja yang dependensinya terpasang.

@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomBytes } from 'node:crypto';
+import { networkInterfaces } from 'node:os';
 import express from 'express';
 import { createApplication } from '../server/app.js';
 import { constantEqual, limiter } from '../server/security.js';
@@ -49,7 +50,12 @@ async function generate() {
   finally { active = false; }
 }
 await service.listen();
-console.log(`DEMO SIAGA-LoRa: http://localhost:${process.env.DEMO_PORT || 3001}`);
+const port = process.env.DEMO_PORT || 3001;
+const addresses = Object.values(networkInterfaces()).flat()
+  .filter(item => item && item.family === 'IPv4' && !item.internal)
+  .map(item => item.address);
+console.log(`DEMO SIAGA-LoRa: http://localhost:${port}`);
+if (addresses.length) console.log(`Demo di Wi-Fi/hotspot: ${addresses.map(address => `http://${address}:${port}`).join('  ')}`);
 console.log('DATA SIMULASI. Tidak menggunakan API key atau log perangkat asli.');
 const timer = setInterval(generate, 1000);
 await generate();

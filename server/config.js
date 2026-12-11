@@ -29,9 +29,11 @@ export function readConfig() {
   if (sensorHeight !== null && (!Number.isFinite(sensorHeight) || sensorHeight <= 0 || sensorHeight > 100000)) {
     throw new Error('SENSOR_HEIGHT_CM harus kosong atau angka positif maksimal 100000.');
   }
+  const port = integer('PORT', 3000, 1, 65535);
   return {
     host: process.env.HOST || '0.0.0.0',
-    port: integer('PORT', 3000, 1, 65535),
+    port,
+    discoveryPort: port,
     apiKey: process.env.API_KEY,
     signingKey: process.env.SIGNING_KEY,
     staleMs: integer('STALE_MS', 2000, 1000, 300000),

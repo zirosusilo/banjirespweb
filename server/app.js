@@ -6,10 +6,17 @@ import { stat } from 'node:fs/promises';
 import { LogStore } from './storage.js';
 import { validateSensor } from './validation.js';
 import { createSensorAuth, limiter } from './security.js';
+import { createDiscovery } from './discovery.js';
 
 export async function createApplication(config, extend = () => {}) {
   const store = new LogStore(config.storageDir, config.retentionDays);
   await store.init();
+  const discovery = createDiscovery(config);
+  try {
+    await discovery.listen();
+  } catch (error) {
+    console.error('Deteksi server UDP tidak aktif:', error.message);
+  }
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', false);
@@ -191,6 +198,7 @@ export async function createApplication(config, extend = () => {}) {
       clearInterval(cleanup);
       for (const viewer of viewers) viewer.res.end();
       if (server.listening) await new Promise(resolve => server.close(resolve));
+      await discovery.close();
       await store.queue;
     }
   };

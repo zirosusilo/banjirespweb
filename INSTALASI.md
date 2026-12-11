@@ -1,6 +1,6 @@
 # Panduan instalasi SIAGA-LoRa
 
-Panduan ini memisahkan **pembuatan paket** (perlu internet satu kali) dari **pemasangan dan pemakaian** (dapat sepenuhnya offline). Ikuti urutannya. Untuk akses dashboard di jaringan ESP8266 dibutuhkan satu laptop dan paling banyak tujuh ponsel.
+Panduan ini memisahkan **pembuatan paket** (perlu internet satu kali) dari **pemasangan dan pemakaian** (dapat sepenuhnya offline). Laptop server dan ESP8266 memakai **Wi-Fi atau hotspot yang sama**. Tidak ada Access Point bawaan ESP8266 dan tidak perlu IP statis.
 
 ## A. Membuat paket Windows offline
 
@@ -30,99 +30,120 @@ Pembuat paket mengambil runtime Node.js Windows x64 dari situs resmi dan memerik
 
 1. Salin ZIP dari USB ke laptop operasi Windows x64. Buat folder pemasangan, misalnya `C:\SIAGA-LoRa`.
 2. Klik kanan ZIP, pilih **Extract All**, dan ekstrak isinya langsung ke `C:\SIAGA-LoRa`. Setelah ekstraksi, pastikan `mulai.bat`, `runtime`, `node_modules`, `server`, dan `public` berada langsung di folder tersebut. Hindari lapisan folder ganda seperti `C:\SIAGA-LoRa\SIAGA-LoRa-Windows-x64\mulai.bat`.
-3. Untuk menyiapkan kunci serta firmware **sebelum ESP8266 tersedia**, buka `C:\SIAGA-LoRa\mulai.bat`. Pada pemakaian pertama, aplikasi membuat `.env` dan `firmware\siaga_lora_rx\secrets.h`, lalu menampilkan sandi Wi-Fi di konsol operator.
-4. Catat nama Wi-Fi `SIAGA-LoRa-AP` dan sandinya secara privat. Jangan arahkan konsol startup ke pengunjung atau proyektor. Setelah berkas dibuat, tekan `Ctrl+C` untuk menutup server sementara bila Anda sedang menyiapkan firmware terlebih dahulu.
-5. Jangan pindahkan atau membuat salinan konfigurasi di antara folder setelah langkah ini. `.env` dan `secrets.h` berpasangan; gunakan keduanya dari folder pemasangan yang sama.
+3. Sambungkan laptop ke Wi-Fi atau hotspot yang akan dipakai bersama ESP8266.
+4. Jalankan `mulai.bat`. Pada pemakaian pertama, aplikasi membuat `.env` dan menanyakan:
+   - nama Wi-Fi/hotspot (**SSID**),
+   - sandi Wi-Fi/hotspot,
+   - alamat IPv4 laptop (boleh dikosongkan untuk deteksi otomatis).
 
-> File `.env` dan `secrets.h` sengaja tidak disertakan dalam ZIP. Setiap instalasi membuat kunci dan sandi sendiri. Menghapus salah satu file saat mengoperasikan alat dapat menyebabkan receiver dan server memakai kunci yang berbeda.
+   `firmware\siaga_lora_rx\secrets.h` dibuat dari jawaban yang sama. Server lalu menampilkan alamat dashboard di jaringan, misalnya `http://192.168.1.10:3000`.
+5. Catat alamat tersebut. Jangan arahkan konsol startup ke pengunjung atau proyektor.
+6. Tekan `Ctrl+C` bila Anda ingin menyiapkan firmware terlebih dahulu.
+
+> File `.env` dan `secrets.h` berpasangan. Jangan pindahkan atau membuat salinan konfigurasi di antara folder. Menghapus salah satunya dapat membuat receiver dan server memakai kunci atau Wi-Fi yang berbeda.
+
+### Mengganti Wi-Fi/hotspot
+
+1. Hentikan server dengan `Ctrl+C`.
+2. Buka `.env` di folder pemasangan menggunakan Notepad. Edit berkas `.env` yang sudah ada, bukan `.env.example`.
+3. Ubah baris berikut sesuai jaringan baru:
+
+   ```dotenv
+   WIFI_SSID="Nama hotspot baru"
+   WIFI_PASSWORD="Sandi hotspot baru"
+   SERVER_HOST=
+   ```
+
+   `WIFI_SSID` 1–32 karakter. `WIFI_PASSWORD` 8–63 karakter ASCII. Gunakan tanda kutip agar spasi dan `#` terbaca sebagai bagian nilai. `SERVER_HOST` kosong berarti deteksi otomatis; isi dengan IPv4 laptop bila broadcast UDP diblokir jaringan.
+
+4. Simpan `.env` dan jalankan `mulai.bat` lagi. `secrets.h` diperbarui otomatis.
+5. Unggah ulang firmware receiver dari folder pemasangan yang sama seperti bagian C. Memulai ulang server saja tidak mengubah Wi-Fi yang dikompilasi ke ESP8266.
 
 ## C. Menyiapkan dan mengunggah firmware receiver
 
-Lewati bagian ini selama perangkat belum tersedia. Firmware harus diunggah menggunakan rahasia dari **folder pemasangan yang sama** dengan aplikasi.
+Lewati bagian ini selama perangkat belum tersedia. Firmware harus memakai `secrets.h` dari **folder pemasangan yang sama** dengan aplikasi.
 
-1. Pasang atau siapkan Arduino IDE, dukungan board ESP8266, kabel USB data, dan driver USB-serial board. Komponen pengembangan Arduino tidak disertakan dalam paket dashboard offline.
-2. Pastikan Anda memakai receiver NodeMCU ESP8266 yang sesuai dengan proyek dan pustaka `LiquidCrystal_I2C` yang menyediakan metode yang sudah dipakai sketch, termasuk `init()`.
-3. Buka sketch berikut dari folder pemasangan:
+1. Pasang atau siapkan Arduino IDE, dukungan board ESP8266, kabel USB data, dan driver USB-serial board.
+2. Pastikan Anda memakai receiver NodeMCU ESP8266 yang sesuai dan pustaka `LiquidCrystal_I2C` yang menyediakan metode `init()`.
+3. Buka sketch berikut:
 
    ```text
    C:\SIAGA-LoRa\firmware\siaga_lora_rx\siaga_lora_rx.ino
    ```
 
-   Sketch bergantung pada `SoftwareSerial` ESP8266, `Wire`, `ESP8266WiFi`, `WiFiClient`, `Crypto.h`, dan pustaka LCD tersebut. Jangan menyalin hanya `.ino`; berkas `telemetry.h` dan `secrets.h` di folder yang sama juga diperlukan.
-
-4. Pilih board ESP8266 yang sesuai dengan model NodeMCU Anda di Arduino IDE, pilih port COM yang muncul saat board tersambung, lalu tekan **Verify**.
-5. Jika kompilasi berhasil, tekan **Upload**. Jangan mengunggah firmware contoh atau sketch dari folder instalasi yang berbeda karena kunci API dan sandinya akan berbeda.
-6. Buka Serial Monitor pada `115200` baud. Saat receiver menyala, periksa apakah Serial Monitor menampilkan bahwa Wi-Fi AP siap. Layar LCD, buzzer, dan penerimaan paket tetap berjalan tanpa laptop tersambung.
-7. Pastikan transmitter yang ada mengirimkan format paket dan CRC yang dapat diterima receiver. Setelah laptop tersambung dan server aktif, tunggu paket CRC-valid untuk memverifikasi data masuk.
-
-Firmware mempertahankan logika receiver yang tersedia dan mengirim telemetri terbaru paling cepat sekali per detik. Periksa instalasi pin, antena, catu daya, baud LoRa `9600`, format data, pustaka LCD, dan kecocokan firmware bila paket tidak muncul. Uji di meja sebelum penempatan di lapangan.
+   Sketch memerlukan `SoftwareSerial`, `Wire`, `ESP8266WiFi`, `WiFiUdp`, `WiFiClient`, `Crypto.h`, `telemetry.h`, `secrets.h`, dan pustaka LCD tersebut. Jangan menyalin hanya `.ino`.
+4. Pilih board ESP8266 yang sesuai, pilih port COM, lalu tekan **Verify**.
+5. Jika kompilasi berhasil, tekan **Upload**.
+6. Buka Serial Monitor pada `115200` baud. Saat receiver menyala, periksa pesan:
+   - `WiFi station: menyambung ke ...`
+   - `WiFi terhubung. IP ESP: ...`
+   - `Server ditemukan: ...` atau `Server tetap: ...`
+7. Pastikan transmitter mengirim format paket dan CRC yang dapat diterima receiver. Setelah server aktif dan satu paket CRC-valid diterima, dashboard berubah dari **Menunggu data** menjadi data sensor.
 
 ## D. Menjalankan jaringan dan dashboard
 
 Ulangi bagian ini setiap kali menjalankan sistem.
 
-1. Nyalakan receiver ESP8266 dengan firmware SIAGA-LoRa yang telah diunggah. ESP8266 menyiarkan jaringan WPA2 `SIAGA-LoRa-AP`.
-2. Pada laptop operasi, buka **Settings → Network & internet → Wi-Fi**. Pilih `SIAGA-LoRa-AP`, masukkan sandi privat dari `.env` atau konsol startup, dan pilih agar tetap tersambung meskipun Windows memberi tahu jaringan tidak memiliki internet.
-3. Buka `mulai.bat` dari folder `C:\SIAGA-LoRa`. Jendela server harus tetap terbuka. Browser akan mencoba membuka `http://localhost:3000` secara otomatis. Jika tidak, masukkan alamat tersebut secara manual.
-4. Siapkan IP laptop agar ESP8266 dapat mengirim data ke alamat statis `192.168.4.2`:
-   - Buka **PowerShell as Administrator** di jendela terpisah. Server boleh tetap berjalan.
-   - Jalankan `Get-NetAdapter` dan catat nama adapter Wi-Fi yang tersambung ke `SIAGA-LoRa-AP`. Nama default biasanya `Wi-Fi`.
-   - Jalankan perintah berikut. Ganti `Wi-Fi` jika nama adapter di laptop berbeda:
+1. Nyalakan laptop dan receiver ESP8266, lalu pastikan keduanya tersambung ke Wi-Fi/hotspot yang sama.
+2. Jalankan `mulai.bat` dari folder `C:\SIAGA-LoRa`. Jendela server harus tetap terbuka. Konsol menampilkan alamat seperti `http://192.168.1.10:3000`.
+3. Di PowerShell **Administrator**, izinkan dashboard dan deteksi server pada firewall:
 
-     ```powershell
-     Set-ExecutionPolicy -Scope Process Bypass
-     & "C:\SIAGA-LoRa\windows\atur-jaringan.ps1" -InterfaceAlias "Wi-Fi"
-     ```
-
-   Skrip hanya bekerja ketika tersambung ke SSID proyek. Skrip membatasi aturan firewall ke antarmuka dan subnet lokal, serta menolak adapter yang memiliki alamat IP manual lain. Jika muncul pesan tersebut, hentikan dan minta administrator jaringan meninjau pengaturan; jangan hapus konfigurasi manual yang tidak Anda kenali.
-
-5. Pada ponsel pengunjung/operator, sambungkan Wi-Fi ke `SIAGA-LoRa-AP`, lalu buka:
-
-   ```text
-   http://192.168.4.2:3000
+   ```powershell
+   Set-ExecutionPolicy -Scope Process Bypass
+   & "C:\SIAGA-LoRa\windows\atur-jaringan.ps1" -InterfaceAlias "Wi-Fi"
    ```
 
-   ESP8266 dapat melayani hingga delapan perangkat Wi-Fi sekaligus. Satu slot dipakai laptop, sehingga batas yang direncanakan adalah tujuh ponsel.
+   Jalankan `Get-NetAdapter` untuk melihat nama adapter lain. Skrip hanya membuka **TCP dan UDP port 3000** untuk subnet lokal; IP laptop tetap mengikuti DHCP. Skrip juga memperingatkan bila adapter masih memakai IP manual.
 
-6. Pada setiap browser yang membutuhkan alarm, tekan **Aktifkan suara** satu kali. Gunakan **Uji suara** untuk memeriksa speaker, dan **Bisukan suara** untuk mematikan alarm pada browser itu. Alarm tab browser tidak menggantikan buzzer receiver atau petugas.
-7. Jika posisi sensor sudah diketahui, buka **Kalibrasi pengukuran** dan masukkan tinggi sensor dari dasar/titik nol dalam cm. Tanpa kalibrasi dashboard menyebut nilai mentah **Jarak sensor**. Status bahaya tetap berasal dari pengirim LoRa; kalibrasi layar tidak mengubah ambang sensor.
-8. Biarkan jendela server terbuka selama pemantauan. Setelah tidak menerima paket selama dua detik, dashboard menandai data sebagai lama dan menampilkan toast. Saat paket kembali, dashboard memberi toast pemulihan. Jika interval pengiriman perangkat lebih dari dua detik, minta administrator menyesuaikan `STALE_MS` di `.env` dan mulai ulang server.
+4. Di laptop, buka `http://localhost:3000`. Di ponsel pengunjung/operator yang tersambung ke Wi-Fi/hotspot yang sama, buka alamat IP laptop yang ditampilkan server.
+5. Pada setiap browser yang membutuhkan alarm, tekan **Aktifkan suara** satu kali. Gunakan **Uji suara** dan **Bisukan suara** sesuai kebutuhan. Alarm tab browser tidak menggantikan buzzer receiver atau petugas.
+6. Jika posisi sensor diketahui, buka **Kalibrasi pengukuran** dan masukkan tinggi sensor dari dasar/titik nol dalam cm. Status bahaya tetap berasal dari pengirim LoRa.
+7. Biarkan jendela server terbuka selama pemantauan. Setelah tidak menerima paket selama `STALE_MS` (default dua detik), dashboard menandai data sebagai lama dan menampilkan toast. Saat paket kembali, dashboard memberi toast pemulihan.
+
+### Jika dashboard tetap “Menunggu data”
+
+1. Pastikan laptop dan ESP8266 memakai SSID yang sama dan sandi benar.
+2. Pastikan `secrets.h` sudah dibuat ulang dari `.env` dan firmware sudah diunggah ulang setelah perubahan Wi-Fi.
+3. Lihat Serial Monitor. Jika belum ada `WiFi terhubung`, periksa kekuatan sinyal, nama SSID, dan sandi.
+4. Jika Wi-Fi tersambung tetapi server tidak ditemukan, isi `SERVER_HOST` di `.env` dengan IPv4 laptop, jalankan `mulai.bat`, lalu unggah ulang firmware.
+5. Pastikan firewall mengizinkan TCP+UDP port 3000 pada jaringan privat/lokal. Jalankan skrip di bagian D.
+6. Pastikan transmitter LoRa mengirim dan receiver menerima paket CRC-valid. Telemetri hanya dikirim setelah paket valid diterima.
 
 ## E. Menjalankan simulasi demo
 
 1. Tutup atau biarkan jendela server utama tetap berjalan.
 2. Dari folder pemasangan, klik dua kali `demo.bat`.
-3. Buka `http://localhost:3001`. Banner **DATA SIMULASI** memastikan pembacaan demo tidak disangka sebagai data receiver. Panel kontrol pada laptop dapat memilih siklus otomatis, Aman, Siaga, Bahaya, Gangguan, atau memutus simulasi.
-4. Untuk melihat demo di ponsel, sambungkan ponsel ke `SIAGA-LoRa-AP` dan buka `http://192.168.4.2:3001`. Demo memakai folder `demo\storage`, port `3001`, dan kontrol yang hanya dapat digunakan dari laptop lokal. Demo tidak memakai arsip sensor sungguhan.
-5. Hentikan server demo dengan `Ctrl+C` pada jendelanya.
+3. Buka `http://localhost:3001`. Banner **DATA SIMULASI** memastikan pembacaan demo tidak disangka sebagai data receiver.
+4. Untuk melihat demo di ponsel, buka alamat IP laptop dengan port `3001`, misalnya `http://192.168.1.10:3001`. Demo memakai folder `demo\storage` dan tidak memakai arsip sensor sungguhan.
+5. Hentikan server demo dengan `Ctrl+C`.
 
-## F. Log, menghentikan sistem, dan memulihkan Wi-Fi
+## F. Log, menghentikan sistem, dan firewall
 
 - Log sensor: `C:\SIAGA-LoRa\server\storage`. Buka bagian **Arsip log harian** di dashboard untuk mengunduh JSONL mentah atau CSV. Log demo tersimpan terpisah di `C:\SIAGA-LoRa\demo\storage`.
-- Untuk menghentikan server utama, tekan `Ctrl+C` pada jendela `mulai.bat`. Hindari mematikan laptop ketika proses masih sedang menyimpan log.
-- Untuk mengembalikan adapter Wi-Fi laptop ke DHCP setelah acara, buka PowerShell Administrator dan jalankan:
+- Untuk menghentikan server utama, tekan `Ctrl+C` pada jendela `mulai.bat`. Hindari mematikan laptop ketika proses masih menyimpan log.
+- Untuk menghapus aturan firewall setelah acara:
 
   ```powershell
   Set-ExecutionPolicy -Scope Process Bypass
-  & "C:\SIAGA-LoRa\windows\atur-jaringan.ps1" -InterfaceAlias "Wi-Fi" -PulihkanDHCP
+  & "C:\SIAGA-LoRa\windows\atur-jaringan.ps1" -Pulihkan
   ```
 
-  Jika sebelumnya adapter memakai IP manual, pulihkan pengaturan lama melalui Pengaturan Windows setelah menggunakan skrip ini.
-- Matikan receiver dan laptop bila pemantauan selesai. Password Wi-Fi yang diketahui pengunjung sebaiknya diganti sebelum acara berikutnya, lalu unggah ulang firmware dari folder pemasangan yang sama.
+- Matikan receiver dan laptop bila pemantauan selesai. Ganti sandi Wi-Fi/hotspot bila diketahui pengunjung, lalu jalankan `mulai.bat` dan unggah ulang firmware.
 
 ## G. Pemeriksaan cepat jika tidak berhasil
 
 | Gejala | Yang perlu diperiksa |
 |---|---|
 | `mulai.bat` menampilkan dependensi tidak tersedia | ZIP belum diekstrak dengan benar; pastikan `node_modules\express\package.json` dan `runtime\node.exe` ada di dalam folder instalasi. |
-| Wi-Fi ESP8266 tidak muncul | Periksa daya board, upload firmware, `secrets.h`, kabel, dan Serial Monitor. Periksa bahwa konsol menyebut Wi-Fi AP siap. |
-| Ponsel tidak membuka dashboard | Pastikan server berjalan, ponsel dan laptop tersambung ke SSID AP yang sama, laptop beralamat `192.168.4.2`, dan PowerShell jaringan memakai adapter yang benar. |
-| Server tidak dapat mulai | Periksa pesan terminal. Pastikan port 3000 tidak digunakan aplikasi lain dan `.env` tidak rusak. |
-| Server menjawab `401` | Firmware dan server memakai kunci berbeda. Gunakan berkas `.env` serta `secrets.h` dari satu folder pemasangan, lalu unggah ulang receiver. |
-| Toast menyatakan data terhenti | Periksa bahwa receiver menerima paket CRC-valid, catu daya dan antena transmitter/receiver, serta format paket. Nilai sebelumnya tetap diberi tanda data lama. |
+| Setup menolak SSID/sandi | SSID 1–32 karakter; sandi 8–63 karakter ASCII. Bungkus spasi dan `#` dengan tanda kutip. |
+| Serial Monitor menyebut Wi-Fi gagal | Periksa nama SSID, sandi, jarak ke hotspot, dan band Wi-Fi yang didukung ESP8266. |
+| Wi-Fi tersambung tetapi `Server ditemukan` tidak muncul | Matikan isolasi klien/AP isolation pada hotspot, atau isi `SERVER_HOST` dengan IPv4 laptop, jalankan ulang `mulai.bat`, lalu unggah ulang firmware. |
+| Dashboard tetap “Menunggu data” | Pastikan paket LoRa CRC-valid diterima, firmware baru sudah diunggah, dan `secrets.h` berasal dari `.env` yang sama. |
+| Ponsel tidak membuka dashboard | Pastikan server berjalan, ponsel memakai Wi-Fi/hotspot yang sama, alamat IP benar, dan firewall TCP+UDP port 3000 terbuka. |
+| Server menjawab `401` | Firmware dan server memakai kunci berbeda. Gunakan `.env` serta `secrets.h` dari satu folder, lalu unggah ulang receiver. |
+| Toast menyatakan data terhenti | Periksa receiver, catu daya dan antena transmitter/receiver, format paket, serta nilai `STALE_MS`. |
 | Pembacaan air ditampilkan sebagai `—` | Jarak melampaui acuan kalibrasi, atau sensor mengirim nilai invalid. Periksa posisi pemasangan dan nilai mentah. |
-| Wi-Fi laptop tidak mendapat internet | Hal ini normal untuk jaringan perangkat offline. Sambungkan kembali ke jaringan internet biasa setelah pemantauan selesai. |
 
 ## Catatan keamanan
 
-`.env` menyimpan `API_KEY`, `SIGNING_KEY`, dan `WIFI_PASSWORD`; jangan kirim atau tayangkan berkas itu. Saat password AP dirotasi, hapus `secrets.h`, jalankan ulang aplikasi untuk membuatnya kembali, lalu unggah firmware baru. Dashboard ditujukan bagi klien yang sudah tersambung ke Wi-Fi privat. HTTP lokal tidak mengenkripsi data dari ujung ke ujung; gunakan gateway TLS yang dikelola dan diuji bila kerahasiaan dari klien Wi-Fi lain diperlukan.
+`.env` menyimpan `API_KEY`, `SIGNING_KEY`, `WIFI_SSID`, `WIFI_PASSWORD`, dan `SERVER_HOST`; jangan kirim atau tayangkan berkas itu. Saat Wi-Fi berubah, ubah `.env`, jalankan `mulai.bat` untuk menyinkronkan `secrets.h`, lalu unggah firmware baru. Dashboard ditujukan bagi klien yang sudah tersambung ke jaringan privat. HTTP lokal tidak mengenkripsi data dari ujung ke ujung; gunakan gateway TLS yang dikelola dan diuji bila kerahasiaan dari klien Wi-Fi lain diperlukan.

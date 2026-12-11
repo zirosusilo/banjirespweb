@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHmac, randomBytes } from 'node:crypto';
+import { createSocket } from 'node:dgram';
 import { mkdtemp, rm, readFile, readdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -131,4 +132,36 @@ test('dashboard statis dan SSE mengirim pembacaan ke beberapa penonton secara la
   assert.equal(history.at(-1).seq, 42);
   await reader.cancel();
   await viewer2.body.cancel();
+});
+
+test('deteksi server UDP menjawab permintaan dengan API key yang benar', async t => {
+  const directory = await mkdtemp(path.join(tmpdir(), 'siaga-discovery-'));
+  const probe = createSocket('udp4');
+  await new Promise((resolve, reject) => {
+    probe.once('error', reject);
+    probe.bind(0, '127.0.0.1', resolve);
+  });
+  const discoveryPort = probe.address().port;
+  await new Promise(resolve => probe.close(resolve));
+  const config = {
+    host: '127.0.0.1', port: 0, discoveryPort,
+    apiKey: randomBytes(32).toString('hex'), signingKey: randomBytes(32).toString('hex'),
+    staleMs: 2000, sensorHeight: null, retentionDays: 30, maxViewers: 2,
+    storageDir: path.join(directory, 'storage'), publicDir: fileURLToPath(new URL('../public/', import.meta.url)),
+    demo: false
+  };
+  const service = await createApplication(config);
+  await service.listen();
+  t.after(async () => { await service.close(); await rm(directory, { recursive: true, force: true }); });
+  const client = createSocket('udp4');
+  const reply = await new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('deteksi UDP tidak menjawab')), 3000);
+    client.once('message', message => {
+      clearTimeout(timer);
+      resolve(message.toString('utf8'));
+    });
+    client.send(`SIAGA-DISCOVER:${config.apiKey}`, discoveryPort, '127.0.0.1');
+  });
+  client.close();
+  assert.equal(reply, 'SIAGA-SERVER');
 });
