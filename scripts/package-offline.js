@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile, cp, stat, readdir } from 'node:fs/promises';
+import { mkdir, readFile, writeFile, cp, stat, readdir, rm } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -14,6 +14,8 @@ for (const secret of secrets) {
   try { await stat(secret); throw new Error('Folder distribusi berisi konfigurasi privat. Gunakan folder distribusi baru.'); }
   catch (error) { if (error.code !== 'ENOENT') throw error; }
 }
+await rm(target, { recursive: true, force: true });
+await mkdir(target, { recursive: true });
 const checksumText = await fetch(`${base}/SHASUMS256.txt`).then(response => {
   if (!response.ok) throw new Error('Tidak dapat mengambil checksum runtime.');
   return response.text();
@@ -34,7 +36,7 @@ const license = await fetch(`https://raw.githubusercontent.com/nodejs/node/${ver
 });
 await writeFile(path.join(runtime, 'NODE-LICENSE.txt'), license);
 const excluded = new Set(['.env', 'dist', 'runtime', 'server/storage', 'demo/storage', 'firmware/siaga_lora_rx/secrets.h']);
-for (const name of ['package.json', 'package-lock.json', '.env.example', 'mulai.bat', 'demo.bat', 'README.md', 'INSTALASI.md', 'server', 'public', 'demo', 'scripts', 'firmware', 'windows', 'tests', 'node_modules']) {
+for (const name of ['package.json', 'package-lock.json', '.env.example', '.gitignore', '.github', 'mulai.bat', 'demo.bat', 'README.md', 'INSTALASI.md', 'server', 'public', 'demo', 'scripts', 'firmware', 'windows', 'tests', 'node_modules']) {
   await cp(path.join(root, name), path.join(target, name), {
     recursive: true,
     filter: source => !excluded.has(path.relative(root, source).split(path.sep).join('/'))

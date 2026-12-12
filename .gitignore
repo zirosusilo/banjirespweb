@@ -1,0 +1,5 @@
+node_modules/
+.env
+firmware/siaga_lora_rx/secrets.h
+dist/
+*.zip

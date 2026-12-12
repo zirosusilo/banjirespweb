@@ -1,5 +1,5 @@
 {
-  "measuredAt": "2026-12-11T16:27:02.366Z",
+  "measuredAt": "2026-12-12T05:10:05.332Z",
   "hardware": "No ESP8266 connected; no upload, boot, on-device heap, power or timing measurement",
   "firmwareCompiler": "ESP8266 core 3.1.2; Xtensa GCC 10.3.0; LiquidCrystal I2C 1.1.2; default 80 MHz and 32-KiB instruction cache",
   "memory": {
@@ -10,7 +10,14 @@
       "iramPlusCacheBytes": 62559,
       "flashCodeBytes": 269708
     },
-    "immediatePrevious": {
+    "preSafetySingleEsp": {
+      "staticDataRamBytes": 30868,
+      "iramCodeBytes": 29791,
+      "instructionCacheReservedBytes": 32768,
+      "iramPlusCacheBytes": 62559,
+      "flashCodeBytes": 265832
+    },
+    "tableCrcSnapshot": {
       "staticDataRamBytes": 30820,
       "iramCodeBytes": 29791,
       "instructionCacheReservedBytes": 32768,
@@ -19,37 +26,21 @@
     },
     "current": {
       "fqbn": "esp8266:esp8266:nodemcuv2",
-      "staticDataRamBytes": 30868,
+      "staticDataRamBytes": 31096,
       "iramCodeBytes": 29791,
       "instructionCacheReservedBytes": 32768,
       "iramPlusCacheBytes": 62559,
-      "flashCodeBytes": 265832
+      "flashCodeBytes": 264924
     }
   },
   "targetBuilds": [
     {
       "fqbn": "esp8266:esp8266:nodemcuv2",
-      "staticDataRamBytes": 30868,
+      "staticDataRamBytes": 31096,
       "iramCodeBytes": 29791,
       "instructionCacheReservedBytes": 32768,
       "iramPlusCacheBytes": 62559,
-      "flashCodeBytes": 265832
-    },
-    {
-      "fqbn": "esp8266:esp8266:d1_mini",
-      "staticDataRamBytes": 30868,
-      "iramCodeBytes": 29791,
-      "instructionCacheReservedBytes": 32768,
-      "iramPlusCacheBytes": 62559,
-      "flashCodeBytes": 265832
-    },
-    {
-      "fqbn": "esp8266:esp8266:d1",
-      "staticDataRamBytes": 30868,
-      "iramCodeBytes": 29791,
-      "instructionCacheReservedBytes": 32768,
-      "iramPlusCacheBytes": 62559,
-      "flashCodeBytes": 265832
+      "flashCodeBytes": 264924
     }
   ],
   "desktopVerification": {
@@ -58,11 +49,11 @@
       "iterations": 250000,
       "packetBytes": 75,
       "trials": 9,
-      "beforeMedianMs": 314.7177,
-      "afterMedianMs": 322.6936,
-      "beforeBestMs": 312.3353,
-      "afterBestMs": 319.8476,
-      "speedup": 0.975283
+      "beforeMedianMs": 391.9177,
+      "afterMedianMs": 380.407,
+      "beforeBestMs": 339.165,
+      "afterBestMs": 347.4917,
+      "speedup": 1.030259
     },
     "backendChecks": "C++ signature matches Node HMAC; real backend accepts payload (204) and rejects replay (409)",
     "environment": {
@@ -83,8 +74,10 @@
     }
   },
   "trafficSimulation": {
-    "measuredAt": "2026-12-11T16:26:36.899Z",
+    "measuredAt": "2026-12-12T05:06:32.473Z",
     "scenariosPassed": 9,
+    "safetyChecksPassed": 5,
+    "spanParserCppHeapAllocations": 0,
     "defaults": {
       "telemetryIntervalMs": 3000,
       "wifiStartupMs": 3000,
@@ -129,20 +122,20 @@
         "rxHighWaterBytes": 512,
         "rxDroppedBytes": 496,
         "injectedFloodBytes": 0,
-        "serialLogBytes": 7942,
+        "serialLogBytes": 9267,
         "httpAttempts": 5,
         "sessionRequests": 1,
         "postRequests": 4,
         "replayRejections": 0,
         "failedConnects": 0,
         "wifiStarts": 1,
-        "modeledMaxLoopMs": 14,
+        "modeledMaxLoopMs": 16,
         "maxTcpPcbs": 1,
         "maxPbufs": 1
       },
       {
         "name": "full-uart",
-        "modeledMs": 77210,
+        "modeledMs": 77213,
         "validFramesEmitted": 699,
         "corruptFramesEmitted": 0,
         "lastReceivedSeq": 699,
@@ -152,14 +145,14 @@
         "rxHighWaterBytes": 512,
         "rxDroppedBytes": 496,
         "injectedFloodBytes": 0,
-        "serialLogBytes": 97662,
+        "serialLogBytes": 114987,
         "httpAttempts": 6,
         "sessionRequests": 1,
         "postRequests": 5,
         "replayRejections": 0,
         "failedConnects": 0,
         "wifiStarts": 1,
-        "modeledMaxLoopMs": 14,
+        "modeledMaxLoopMs": 16,
         "maxTcpPcbs": 1,
         "maxPbufs": 1
       },
@@ -175,14 +168,14 @@
         "rxHighWaterBytes": 217,
         "rxDroppedBytes": 0,
         "injectedFloodBytes": 0,
-        "serialLogBytes": 1016390,
+        "serialLogBytes": 1196390,
         "httpAttempts": 1199,
         "sessionRequests": 1,
         "postRequests": 1198,
         "replayRejections": 0,
         "failedConnects": 0,
         "wifiStarts": 1,
-        "modeledMaxLoopMs": 14,
+        "modeledMaxLoopMs": 16,
         "maxTcpPcbs": 1,
         "maxPbufs": 1
       },
@@ -198,14 +191,14 @@
         "rxHighWaterBytes": 217,
         "rxDroppedBytes": 0,
         "injectedFloodBytes": 0,
-        "serialLogBytes": 173936,
+        "serialLogBytes": 203936,
         "httpAttempts": 158,
         "sessionRequests": 102,
         "postRequests": 20,
         "replayRejections": 17,
         "failedConnects": 36,
         "wifiStarts": 8,
-        "modeledMaxLoopMs": 14,
+        "modeledMaxLoopMs": 16,
         "maxTcpPcbs": 1,
         "maxPbufs": 1
       },
@@ -221,20 +214,20 @@
         "rxHighWaterBytes": 217,
         "rxDroppedBytes": 0,
         "injectedFloodBytes": 0,
-        "serialLogBytes": 34547,
+        "serialLogBytes": 40547,
         "httpAttempts": 0,
         "sessionRequests": 0,
         "postRequests": 0,
         "replayRejections": 0,
         "failedConnects": 0,
         "wifiStarts": 4,
-        "modeledMaxLoopMs": 14,
+        "modeledMaxLoopMs": 16,
         "maxTcpPcbs": 0,
         "maxPbufs": 0
       },
       {
         "name": "malformed-input",
-        "modeledMs": 122219,
+        "modeledMs": 122220,
         "validFramesEmitted": 160,
         "corruptFramesEmitted": 80,
         "lastReceivedSeq": 100000,
@@ -244,14 +237,14 @@
         "rxHighWaterBytes": 217,
         "rxDroppedBytes": 0,
         "injectedFloodBytes": 1700,
-        "serialLogBytes": 33972,
+        "serialLogBytes": 37997,
         "httpAttempts": 39,
         "sessionRequests": 1,
         "postRequests": 38,
         "replayRejections": 0,
         "failedConnects": 0,
         "wifiStarts": 1,
-        "modeledMaxLoopMs": 14,
+        "modeledMaxLoopMs": 16,
         "maxTcpPcbs": 1,
         "maxPbufs": 1
       },
@@ -267,14 +260,14 @@
         "rxHighWaterBytes": 217,
         "rxDroppedBytes": 0,
         "injectedFloodBytes": 0,
-        "serialLogBytes": 34049,
+        "serialLogBytes": 40049,
         "httpAttempts": 39,
         "sessionRequests": 1,
         "postRequests": 38,
         "replayRejections": 0,
         "failedConnects": 0,
         "wifiStarts": 1,
-        "modeledMaxLoopMs": 14,
+        "modeledMaxLoopMs": 16,
         "maxTcpPcbs": 1,
         "maxPbufs": 1
       },
@@ -290,14 +283,14 @@
         "rxHighWaterBytes": 217,
         "rxDroppedBytes": 0,
         "injectedFloodBytes": 0,
-        "serialLogBytes": 6615,
+        "serialLogBytes": 7715,
         "httpAttempts": 6,
         "sessionRequests": 1,
         "postRequests": 5,
         "replayRejections": 0,
         "failedConnects": 0,
         "wifiStarts": 1,
-        "modeledMaxLoopMs": 14,
+        "modeledMaxLoopMs": 16,
         "maxTcpPcbs": 1,
         "maxPbufs": 1
       }
@@ -319,24 +312,25 @@
     "passed": 11,
     "failed": 0,
     "skipped": 0,
-    "runnerMs": 9839.1074,
+    "runnerMs": 12767.7366,
     "note": "Runner duration is not firmware performance",
     "preservedSha256": {
       "tests/server.test.js": "146d58f36b17a8d81ba10d91718a123b924df8c4d4646e6f889693f59b00a236",
       "tests/setup.test.js": "f5f0a61c3493b1cdc93ecd7f8b9fb551fe9c93fc0095ff450a8ae5fae3d10540",
       "package.json": "bec21fb53ae97f4e04e131bdc15001409c52593dad147263a2ecef8de6a12124",
       "firmware/verification/firmware_checks.cpp": "a0683bd7bb1d1083b70227b719a26b75967ede8305696d735450550bb5423ce9"
-    }
+    },
+    "originalFirmwareAssertionsUnchanged": true
   },
   "preservedComments": "All original line comments in receiver sketch and telemetry.h remain byte-for-byte and in order",
   "sourceSha256": {
     "packet_crc.h": "44580f96fd07326c624752d9ceecf426579baf19ac8b7d9a5649917207e28fc8",
     "receiver_options.h": "a15cd4262841b5d306086ee5ffc54e19818f590350a44d4b1e7bb18708e8c3dc",
     "secrets.example.h": "358910b4e46cd4fb8a39834a1dcbde0aa9bc1c7d10fb45a17ce39bd3c6ae71a7",
-    "siaga_lora_rx.ino": "e0d920aeeea8103990ae33147f3215059bc78d467de29f235dcf3371a2fd6f82",
-    "telemetry.h": "772b07a8340b76a759ca47bbbfbd62bdd7c358a0a99fd1d8977317f4791ef2ad",
-    "telemetry_codec.h": "7edc05a4fc79760d2058ef0e047cf1eedeff2053ca5c6f5583752e49ab52445b",
-    "telemetry_protocol.h": "d2ebdf43005e2864bea3f82038267594d1cbd6cd1ee585955c4640a1ca2dcbcd",
+    "siaga_lora_rx.ino": "014b4ddc3a08db7629fa2652cd11eb9fce899aa90a1219c63babc676d5789869",
+    "telemetry.h": "bf3ad53581b49ff295872458dd1ce74fc169b2ecc321a8e0db692e0d467bf45e",
+    "telemetry_codec.h": "d41a8e2cb46834ad008d1c6a2fd5d42c2274f1ee025b339017b47ed4b744ca1a",
+    "telemetry_protocol.h": "43e5788443186a0a0768be5c30e22b1f4fd715a6ae927b278b1054a14a0f4b8e",
     "telemetry_tcp.h": "83cf6f34fd3054b53dd241b9eb2ea3e8e0fa97ff35eab094674d5a1d5c146a51"
   }
 }

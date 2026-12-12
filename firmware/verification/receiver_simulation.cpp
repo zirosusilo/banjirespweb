@@ -262,7 +262,7 @@ int main(int argc, char **argv) {
       }
       // When the transmitter stops, local timeout must still silence the physical alarm.
       model.input = false;
-      LoRaSerial.bytes.clear(); receivedPacket = "";
+      LoRaSerial.bytes.clear(); receivedPacket[0] = '\0'; receivedPacketLength = 0;
       model.until(model.elapsed + 2200);
       require(!loraConnected && fakePins[BUZZER_PIN] == LOW, "transmitter loss did not silence buzzer");
     }

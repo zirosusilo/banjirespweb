@@ -19,7 +19,7 @@ if (!existsSync(envPath)) {
     'WIFI_SSID=',
     'WIFI_PASSWORD=',
     'SERVER_HOST=',
-    'STALE_MS=2000', 'SENSOR_HEIGHT_CM=', 'LOG_RETENTION_DAYS=30', 'MAX_VIEWERS=32', ''
+    'STALE_MS=10000', 'SENSOR_HEIGHT_CM=', 'LOG_RETENTION_DAYS=30', 'MAX_VIEWERS=32', ''
   ].join('\n');
   await writeFile(envPath, text, { flag: 'wx', mode: 0o600 });
   console.log('.env dibuat dengan kunci acak. Isi Wi-Fi/hotspot yang dipakai bersama.');
@@ -127,4 +127,7 @@ if (!existsSync(secretsPath) || await readFile(secretsPath, 'utf8') !== secrets)
   console.log('firmware/siaga_lora_rx/secrets.h disinkronkan. Unggah ulang firmware jika Wi-Fi atau kunci berubah.');
 }
 console.log(`Konfigurasi siap. Wi-Fi: ${ssid}${serverHost ? ` · server tetap ${serverHost}` : ' · server ditemukan otomatis'}`);
+if (Number(env.STALE_MS || 10000) < 7000) {
+  console.log('Receiver mengirim tiap 3 detik. Setel STALE_MS=10000 di .env agar dashboard tidak menandai jeda normal sebagai data terhenti.');
+}
 console.log('Jaga konsol startup agar tidak terlihat oleh tamu; rahasia ini tidak ditulis ke log server.');

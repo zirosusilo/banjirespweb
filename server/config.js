@@ -36,7 +36,7 @@ export function readConfig() {
     discoveryPort: port,
     apiKey: process.env.API_KEY,
     signingKey: process.env.SIGNING_KEY,
-    staleMs: integer('STALE_MS', 2000, 1000, 300000),
+    staleMs: integer('STALE_MS', 10000, 1000, 300000),
     sensorHeight,
     retentionDays: integer('LOG_RETENTION_DAYS', 30, 1, 365),
     maxViewers: integer('MAX_VIEWERS', 32, 1, 128),

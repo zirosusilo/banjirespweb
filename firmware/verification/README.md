@@ -6,47 +6,43 @@ Tidak dilakukan upload atau pengujian perangkat fisik. Model desktop menjalankan
 
 ## Kompilasi dan memori
 
-Ketiga target **berhasil dikompilasi** dengan ESP8266 core **3.1.2**, Xtensa GCC **10.3.0**, CPU 80 MHz, cache 32 KiB / IRAM 32 KiB, dan LiquidCrystal I2C **1.1.2**. Salinan terisolasi memakai kredensial sintetis yang sama. Ketiganya menghasilkan ukuran segmen berikut yang sama:
+Target **NodeMCU ESP8266 `esp8266:esp8266:nodemcuv2` berhasil dikompilasi** dengan ESP8266 core **3.1.2**, Xtensa GCC **10.3.0**, CPU 80 MHz, cache 32 KiB / IRAM 32 KiB, dan LiquidCrystal I2C **1.1.2**. Build terisolasi memakai kredensial sintetis. Tidak ada target board lain yang dikompilasi untuk laporan ini. Laporan build: [`build-nodemcuv2.txt`](build-nodemcuv2.txt).
 
-- `esp8266:esp8266:nodemcuv2` — NodeMCU 1.0 / ESP-12E: [`build-nodemcuv2.txt`](build-nodemcuv2.txt).
-- `esp8266:esp8266:d1_mini` — D1 Mini: [`build-d1_mini.txt`](build-d1_mini.txt).
-- `esp8266:esp8266:d1` — D1 R1: [`build-d1.txt`](build-d1.txt).
+| Ukuran ELF NodeMCU | Baseline awal | Sebelum safety refactor | Snapshot tabel CRC | Versi saat ini |
+|---|---:|---:|---:|---:|
+| RAM statis | 30.876 byte | 30.868 byte | 30.820 byte | 31.096 byte |
+| Kode IRAM | 29.791 byte | 29.791 byte | 29.791 byte | 29.791 byte |
+| Cadangan cache instruksi | 32.768 byte | 32.768 byte | 32.768 byte | 32.768 byte |
+| IRAM + cache pada laporan Arduino | 62.559 / 65.536 byte | 62.559 / 65.536 byte | 62.559 / 65.536 byte | 62.559 / 65.536 byte |
+| Kode/konstanta flash | 269.708 byte | 265.832 byte | 265.412 byte | 264.924 byte |
 
-| Ukuran ELF NodeMCU | Baseline awal | Versi tabel CRC sebelumnya | Versi saat ini |
-|---|---:|---:|---:|
-| RAM statis | 30.876 byte | 30.820 byte | 30.868 byte |
-| Kode IRAM | 29.791 byte | 29.791 byte | 29.791 byte |
-| Cadangan cache instruksi | 32.768 byte | 32.768 byte | 32.768 byte |
-| IRAM + cache pada laporan Arduino | 62.559 / 65.536 byte | 62.559 / 65.536 byte | 62.559 / 65.536 byte |
-| Kode/konstanta flash | 269.708 byte | 265.412 byte | 265.832 byte |
+Dibanding versi tepat sebelum safety refactor, fixed buffers, span parser, batas jarak bersama dan parser HTTP terminal menambah **228 byte RAM statis** dan mengurangi **908 byte flash**. Snapshot tabel CRC yang lebih lama tercatat terpisah; dibanding snapshot tersebut, perubahan adalah **+276 byte RAM** dan **−488 byte flash**. Dibanding baseline awal, flash turun **4.784 byte**, sekitar **1,77%**, sementara RAM statis bertambah **220 byte**. Angka IRAM 95% mencakup cache yang dicadangkan; sisa ruang kode IRAM sekitar **2.977 byte** dan tidak berubah.
 
-Dibanding versi tepat sebelumnya, tambahan startup, pemeriksaan LCD dan diagnosis reset menghasilkan **+48 byte RAM statis dan +420 byte flash**, termasuk penghapusan tabel CRC. Dibanding baseline awal, flash turun **3.876 byte**, sekitar **1,44%**, dan RAM statis turun 8 byte. Ukuran total tidak turun hanya karena satu tabel dihapus. Angka IRAM 95% mencakup cache yang dicadangkan; sisa ruang kode IRAM sekitar **2.977 byte** dan tidak berubah.
-
-RAM statis bukan puncak heap saat berjalan. Request 768 byte dan JSON 256 byte menggunakan buffer tetap; serializer dan konteks kunci HMAC tidak membuat alokasi dinamis sendiri. Wi-Fi, lwIP, String LoRa dan pustaka lain masih memakai heap. Peringatan metadata pustaka LCD yang menyebut AVR ada pada ketiga build; kompilasi berhasil, fungsi fisiknya belum diuji. [`build-original.txt`](build-original.txt) menyimpan laporan baseline; [`build-optimized.txt`](build-optimized.txt) sekarang merupakan salinan laporan NodeMCU saat ini.
+RAM statis bukan puncak heap saat berjalan. Request 768 byte dan JSON 256 byte menggunakan buffer tetap; state paket, field sensor, dan LCD tidak menggunakan `String` dinamis. Serializer dan konteks kunci HMAC juga tidak membuat alokasi dinamis sendiri. Wi-Fi, lwIP dan pustaka lain masih memakai heap. Peringatan metadata pustaka LCD yang menyebut AVR ada pada build; kompilasi berhasil, fungsi fisiknya belum diuji. [`build-original.txt`](build-original.txt) menyimpan laporan baseline; [`build-optimized.txt`](build-optimized.txt) sekarang merupakan salinan laporan NodeMCU saat ini.
 
 ## Pengujian yang lulus
 
-**11 tes Node asli lulus, 0 gagal, 0 dilewati** (`npm test`, 9.839,1074 ms pada run yang direkam). SHA-256 kedua berkas tes dan `package.json` sama dengan snapshot awal. Durasi runner bukan ukuran kecepatan firmware.
+**11 tes Node asli lulus, 0 gagal, 0 dilewati** (`npm test`, durasi run tercatat di `results.json`). SHA-256 kedua berkas tes, `package.json`, dan suite firmware lama sama dengan snapshot awal. Durasi runner bukan ukuran kecepatan firmware.
 
-**14 kelompok pemeriksaan firmware asli lulus** tanpa mengubah assertion di `firmware_checks.cpp`: CRC dan 10.000 payload acak, startup, field, validasi paket, resinkronisasi frame, koordinat, batas request, parser HTTP, TCP timeout/backpressure, lifecycle pbuf/FIN/reset/overflow, sesi/POST/counter, LoRa saat jaringan gagal, batas UDP, serta LCD/buzzer. Runner menggunakan opsi yang tetap didukung `SIAGA_SEND_INTERVAL_MS=1000` dan `SIAGA_WIFI_STARTUP_MS=0` untuk assertion lama tersebut. Pengujian default produksi dilakukan terpisah.
+**14 kelompok pemeriksaan firmware lama lulus** tanpa mengubah `firmware_checks.cpp`. Runner membuat salinan sementara dan menyesuaikan hanya assignment fixture agar sesuai array tetap; seluruh assertion sumber asli tetap utuh. Pemeriksaan mencakup CRC dan 10.000 payload acak, startup, field, validasi paket, resinkronisasi frame, koordinat, batas request, parser HTTP, TCP timeout/backpressure, lifecycle pbuf/FIN/reset/overflow, sesi/POST/counter, LoRa saat jaringan gagal, batas UDP, serta LCD/buzzer. Runner menggunakan opsi yang tetap didukung `SIAGA_SEND_INTERVAL_MS=1000` dan `SIAGA_WIFI_STARTUP_MS=0` untuk assertion lama tersebut. Pengujian default produksi dilakukan terpisah.
 
 Integrasi menjalankan pembuat request C++ dengan BearSSL dari core yang sama, membandingkan tanda tangan dengan Node HMAC, dan mengirim ke backend nyata pada loopback: **204 diterima**, replay **409 ditolak**. Penyimpanan sementara dan kunci sintetis digunakan.
 
-**9 skenario model trafik default 3 detik lulus**. Setiap skenario dijalankan sebagai proses baru agar waktu, state statis dan alokasi tidak terbawa dari skenario lain. Model memasukkan byte pada 9.600 baud/8N1 ke antrean 512 byte, memperhitungkan waktu serialisasi log 115.200 baud, dan memanggil callback TCP terfragmentasi. Model LCD memasukkan jeda 1.050 ms dari dua `delay()` utama pustaka; biaya mikrodetik/I2C dan interupsi tidak disimulasikan.
+**5 pemeriksaan safety tambahan dan 9 skenario model trafik default 3 detik lulus**. Safety suite memeriksa batas jarak, matriks status untuk jarak `-1`, atomic state pada penolakan kapasitas/sequence, batas sequence uint32, hasil antrean telemetri, batas 16 kolom LCD, parser HTTP terminal, nol pemanggilan `operator new` pada validasi packet span, dan urutan preload GPIO16. Format LCD jarak maksimum adalah `Jarak: 100000 cm` (16 kolom); nomor LoRa tampil dalam 8 digit heksadesimal, misalnya `LoRa #FFFFFFFF`. Status antrean membedakan data masuk antrean, sequence duplikat, dan sample invalid. Setiap skenario dijalankan sebagai proses baru agar waktu, state statis dan alokasi tidak terbawa dari skenario lain. Model memasukkan byte pada 9.600 baud/8N1 ke antrean 512 byte, memperhitungkan waktu serialisasi log 115.200 baud, dan memanggil callback TCP terfragmentasi. Model LCD memasukkan jeda 1.050 ms dari dua `delay()` utama pustaka; biaya mikrodetik/I2C dan interupsi tidak disimulasikan.
 
 | Skenario | Hasil model |
 |---|---|
 | ESP/USB tanpa periferal, 60 detik | LCD tidak diinisialisasi; buzzer LOW; tidak ada request sensor tanpa data valid. |
 | LCD startup dengan UART penuh | 496 byte meluap, 6 frame awal tidak diproses; frame berikutnya pulih. Tidak ada overflow tambahan sesudah startup. |
 | UART penuh sampai 60 detik lalu 2 paket/detik | Penerimaan pulih setelah startup; HTTP dapat menunggu sela frame dan kembali mengirim saat trafik normal. |
-| Trafik stabil satu jam, 2 paket/detik | **7.200 dari 7.200 frame valid diproses**, 0 byte hilang, antrean tertinggi 217 byte termasuk startup; 1 sesi + **1.198 POST**. Log tetap aktif, sekitar 1.016.390 byte. |
+| Trafik stabil satu jam, 2 paket/detik | **7.200 dari 7.200 frame valid diproses**, 0 byte hilang, antrean tertinggi 217 byte termasuk startup; 1 sesi + **1.198 POST**. Log tetap aktif, sekitar 1.196.390 byte. |
 | Kegagalan jaringan 10 menit | **1.200 dari 1.200 frame diproses**, 0 byte hilang; koneksi timeout/reset, HTTP 409/503, respons terlalu panjang/tidak lengkap, kehilangan Wi-Fi dan rediscovery diperiksa. |
 | Wi-Fi tidak tersedia 2 menit | **240 dari 240 frame diproses**, 0 byte hilang; 4 pemanggilan sambung dengan jarak minimal 30 detik. |
 | CRC rusak dan flood | 160 frame valid diproses, 80 CRC rusak ditolak; injeksi 1.700 byte dengan antrean pengujian diperbesar membuktikan batas 512 byte per pemanggilan, lalu satu frame pemulihan diterima. UDP flood dibatasi 2 datagram per pass. |
 | Rollover `millis()` 32 bit | 240 frame diproses melewati wrap; startup, timeout dan jarak request tetap benar. |
 | Counter maksimum | Boot ID diperbarui sebelum counter dipakai kembali, request berikutnya memakai identitas baru. |
 
-Semua skenario memeriksa jarak request minimal 3.000 ms, parameter station/modem sleep/daya, retry Wi-Fi minimal 30 detik, dan pelepasan PCB/pbuf pada akhir. Skenario bertrafik memeriksa bahwa timeout LoRa menurunkan buzzer setelah pengirim berhenti. Alokasi model TCP tertinggi satu PCB; ini bukan pengukuran heap ESP. Gap loop model tertinggi 14 ms pada trafik tersebut hanya mencakup waktu yang sengaja dimodelkan dan **bukan batas waktu loop perangkat**. Snapshot log model dibatasi 64 KiB; penghitung byte serta frame tetap mencakup seluruh run.
+Semua skenario memeriksa jarak request minimal 3.000 ms, parameter station/modem sleep/daya, retry Wi-Fi minimal 30 detik, dan pelepasan PCB/pbuf pada akhir. Seluruh timestamp `millis()` menggunakan `uint32_t`, sehingga aritmetika wrap identik pada host Linux 64-bit, Windows, dan ESP8266 32-bit. Skenario bertrafik memeriksa bahwa timeout LoRa menurunkan buzzer setelah pengirim berhenti. Alokasi model TCP tertinggi satu PCB; ini bukan pengukuran heap ESP. Gap loop model tertinggi 16 ms pada trafik tersebut hanya mencakup waktu yang sengaja dimodelkan dan **bukan batas waktu loop perangkat**. Snapshot log model dibatasi 64 KiB; penghitung byte serta frame tetap mencakup seluruh run. Pemeriksaan zero-allocation menghitung C++ `operator new` pada pemanggilan parser span yang valid; source jalur utama juga menggunakan array stack dan tidak memanggil `String` helper.
 
 Hasil terstruktur, ukuran tiap target, hasil historis, hash source dan hash tes tersimpan di [`results.json`](results.json). Hash source dibandingkan dengan salinan yang dikompilasi dan diuji. Semua komentar baris asli pada `.ino` dan `telemetry.h` tetap persis dan berurutan.
 
@@ -56,14 +52,14 @@ Windows x64, MinGW GCC **16.2.0**, `-O2`; 250.000 CRC per trial, sembilan trial 
 
 | Waktu desktop | Baseline bitwise | CRC ringkas saat ini |
 |---|---:|---:|
-| Median 9 trial | 314,7177 ms | 322,6936 ms |
-| Trial tercepat | 312,3353 ms | 319,8476 ms |
+| Median 9 trial | 391,9177 ms | 380,4070 ms |
+| Trial tercepat | 339,1650 ms | 347,4917 ms |
 
-Rasio median **0,975×**: run ini sekitar 2,5% lebih lambat pada PC. CRC ringkas mengutamakan penghapusan tabel sesuai pilihan pengguna. Hasil **4,77×** sebelumnya adalah benchmark tabel yang sudah dihapus, disimpan sebagai data historis di JSON. Tidak ada pengukuran CRC di ESP8266 atau bukti percepatan seluruh sistem 20×.
+Rasio median **1,030×**: hasil praktis setara di desktop dalam noise trial. CRC ringkas mengutamakan penghapusan tabel sesuai pilihan pengguna. Hasil **4,77×** sebelumnya adalah benchmark tabel yang sudah dihapus, disimpan sebagai data historis di JSON. Tidak ada pengukuran CRC di ESP8266 atau bukti percepatan seluruh sistem 20×.
 
 ## Menjalankan ulang
 
-Siapkan dependensi aplikasi, compiler C++ desktop, dan source ESP8266 core **3.1.2**. Suite lama memerlukan snapshot awal berisi `.ino` dan `telemetry.h`; simulator produksi dapat berjalan tanpa snapshot. Kedua skrip membuat salinan tanpa `secrets.h` privat dan menghasilkan kredensial sintetis.
+Siapkan dependensi aplikasi, compiler C++ desktop, dan source ESP8266 core **3.1.2**. Suite lama memerlukan snapshot awal berisi `.ino` dan `telemetry.h`; simulator produksi dapat berjalan tanpa snapshot. Kedua skrip membuat salinan tanpa `secrets.h` privat dan menghasilkan kredensial sintetis. Workflow GitHub Actions (`.github/workflows/firmware.yml`) dikonfigurasi untuk menjalankan tes aplikasi, simulator/regresi, dan kompilasi NodeMCU dari salinan sementara dengan `secrets.h` sintetis; workflow memeriksa aturan `.gitignore` untuk path rahasia sebenarnya. Workflow belum dijalankan di runner hosted.
 
 ```powershell
 npm test

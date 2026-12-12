@@ -27,20 +27,20 @@ static bool serverIpStatic = false;
 static bool discoveryStarted = false;
 static bool networkReady = false;
 static bool wifiStarted = false;
-static unsigned long telemetryPreparedAt = 0;
-static unsigned long lastDiscoveryAt = 0;
-static unsigned long lastWifiTry = 0;
-static unsigned long lastWifiLog = 0;
-static const unsigned long HTTP_INTERVAL = SIAGA_SEND_INTERVAL_MS;
-static const unsigned long HTTP_DEADLINE = 500;
+static uint32_t telemetryPreparedAt = 0;
+static uint32_t lastDiscoveryAt = 0;
+static uint32_t lastWifiTry = 0;
+static uint32_t lastWifiLog = 0;
+static const uint32_t HTTP_INTERVAL = SIAGA_SEND_INTERVAL_MS;
+static const uint32_t HTTP_DEADLINE = 500;
 static const char DISCOVERY_PREFIX[] = "SIAGA-DISCOVER:";
 static const char DISCOVERY_REPLY[] = "SIAGA-SERVER";
 
 static bool telemetryPending = false;
 static bool haveSequence = false;
 static unsigned long queuedSequence = 0;
-static unsigned long lastHttpAttempt = 0;
-static unsigned long httpStarted = 0;
+static uint32_t lastHttpAttempt = 0;
+static uint32_t httpStarted = 0;
 static uint32_t httpCounter = 0;
 static char deviceBoot[17];
 static char serverNonce[33] = {};
@@ -55,6 +55,16 @@ static uint8_t httpFailures = 0;
 static bool requestIsSession = false;
 enum TelemetryPhase { TELEMETRY_IDLE, TELEMETRY_CONNECT, TELEMETRY_SEND, TELEMETRY_RESPONSE };
 static TelemetryPhase telemetryPhase = TELEMETRY_IDLE;
+
+static_assert(sizeof(queuedGps) == sizeof(gpsStatus), "Buffer GPS antrean harus sesuai buffer receiver.");
+static_assert(sizeof(queuedLatitude) == sizeof(latitude) &&
+              sizeof(queuedLatitude) == siaga::MAX_COORDINATE_CHARS + 1,
+              "Buffer latitude antrean harus mengikuti batas koordinat dan receiver.");
+static_assert(sizeof(queuedLongitude) == sizeof(longitude) &&
+              sizeof(queuedLongitude) == siaga::MAX_COORDINATE_CHARS + 1,
+              "Buffer longitude antrean harus mengikuti batas koordinat dan receiver.");
+static_assert(sizeof(queuedStatus) == sizeof(waterStatus), "Buffer status antrean harus sesuai buffer receiver.");
+static_assert(sizeof(queuedPump) == sizeof(pumpStatus), "Buffer pompa antrean harus sesuai buffer receiver.");
 
 static bool parseServerHost() {
   if (strlen(SIAGA_SERVER_HOST) == 0) return false;
@@ -73,7 +83,7 @@ static void startDiscovery() {
   }
 }
 
-static void updateDiscovery(unsigned long now) {
+static void updateDiscovery(uint32_t now) {
   if (!discoveryStarted) startDiscovery();
   if (!discoveryStarted) return;
 
@@ -103,7 +113,7 @@ static void updateDiscovery(unsigned long now) {
   discoveryUdp.endPacket();
 }
 
-static void startTelemetryWifi(unsigned long now) {
+static void startTelemetryWifi(uint32_t now) {
   wifiStarted = true;
   WiFi.mode(WIFI_STA);
   WiFi.hostname("siaga-lora-rx");
@@ -136,12 +146,12 @@ void beginTelemetry() {
   if (SIAGA_WIFI_STARTUP_MS == 0) startTelemetryWifi(telemetryPreparedAt);
 }
 
-void queueTelemetry() {
+siaga::TelemetryQueueResult queueTelemetry() {
   // Validasi tambahan hanya untuk JSON; logika dan tampilan LoRa tidak diubah.
-  const siaga::TelemetrySample sample = {gpsStatus.c_str(), latitude.c_str(), longitude.c_str(),
-    distanceCM, waterStatus.c_str(), pumpStatus.c_str(), static_cast<uint32_t>(sequenceNumber)};
-  if (!siaga::validSample(sample)) return;
-  if (haveSequence && queuedSequence == sequenceNumber) return;
+  const siaga::TelemetrySample sample = {gpsStatus, latitude, longitude,
+    distanceCM, waterStatus, pumpStatus, static_cast<uint32_t>(sequenceNumber)};
+  if (!siaga::validSample(sample)) return siaga::TelemetryQueueResult::INVALID;
+  if (haveSequence && queuedSequence == sequenceNumber) return siaga::TelemetryQueueResult::DUPLICATE;
   queuedSequence = sequenceNumber;
   strcpy(queuedGps, sample.gps);
   strcpy(queuedLatitude, sample.lat);
@@ -151,6 +161,7 @@ void queueTelemetry() {
   queuedDistance = sample.distance;
   haveSequence = true;
   telemetryPending = true;
+  return siaga::TelemetryQueueResult::QUEUED;
 }
 
 static void finishTelemetry(bool success) {
@@ -185,7 +196,7 @@ static bool buildTelemetryRequest() {
 }
 
 void updateTelemetry() {
-  unsigned long now = millis();
+  uint32_t now = millis();
   if (!wifiStarted) {
     if (now - telemetryPreparedAt < SIAGA_WIFI_STARTUP_MS) return;
     startTelemetryWifi(now);
@@ -230,7 +241,7 @@ void updateTelemetry() {
   }
   if (telemetryPhase == TELEMETRY_IDLE) {
     if (!telemetryPending || !loraConnected || now - lastHttpAttempt < HTTP_INTERVAL ||
-        receivedPacket.length() || LoRaSerial.available()) return;
+        receivedPacketLength || LoRaSerial.available()) return;
     if (httpCounter == 0xffffffff) {
       snprintf(deviceBoot, sizeof(deviceBoot), "%08lx%08lx", (unsigned long)ESP.random(), (unsigned long)ESP.random());
       httpCounter = 0;

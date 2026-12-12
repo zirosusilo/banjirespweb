@@ -14,6 +14,10 @@
 #endif
 
 namespace siaga {
+constexpr float MAX_SENSOR_DISTANCE_CM = 100000.0f;
+
+enum class TelemetryQueueResult : uint8_t { QUEUED, DUPLICATE, INVALID };
+
 struct TelemetrySample {
   const char *gps;
   const char *lat;
@@ -29,7 +33,7 @@ inline bool validSample(const TelemetrySample &sample) {
     validCoordinate(sample.lat, strlen(sample.lat), 90) &&
     validCoordinate(sample.lon, strlen(sample.lon), 180) &&
     isfinite(sample.distance) && (sample.distance >= 0 || sample.distance == -1) &&
-    sample.distance <= 100000 &&
+    sample.distance <= MAX_SENSOR_DISTANCE_CM &&
     (sample.distance != -1 || !strcmp(sample.status, "GANGGUAN")) &&
     (!strcmp(sample.status, "AMAN") || !strcmp(sample.status, "WASPADA") ||
      !strcmp(sample.status, "BAHAYA") || !strcmp(sample.status, "GANGGUAN")) &&
