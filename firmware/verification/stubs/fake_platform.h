@@ -9,6 +9,8 @@
 #include <cstdio>
 #include <cstring>
 #include <deque>
+#include <functional>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -17,17 +19,25 @@
 using std::isfinite;
 #define F(text) text
 enum { D0 = 16, D1 = 5, D2 = 4, D5 = 14, D6 = 12, LOW = 0, HIGH = 1, OUTPUT = 1,
-       SWSERIAL_8N1 = 3, WIFI_STA = 1, WL_CONNECTED = 3 };
+       SWSERIAL_8N1 = 3, WIFI_OFF = 0, WIFI_STA = 1, WIFI_MODEM_SLEEP = 1, WL_CONNECTED = 3 };
 inline uint32_t fakeNow = 0;
 inline std::vector<std::string> fakeEvents;
+inline bool fakeRecordEvents = true;
+inline std::function<void()> fakeTimeHook;
 inline int fakePins[17] = {};
+inline void fakeEvent(const std::string &event) {
+  if (fakeRecordEvents && fakeEvents.size() < 8192) fakeEvents.push_back(event);
+}
+inline void fakeAdvance(uint32_t amount) {
+  while (amount--) { ++fakeNow; if (fakeTimeHook) fakeTimeHook(); }
+}
 inline uint32_t millis() { return fakeNow; }
-inline void yield() { ++fakeNow; }
-inline void delay(unsigned long amount) { fakeNow += amount; }
-inline void pinMode(int pin, int) { fakeEvents.push_back("mode:" + std::to_string(pin)); }
+inline void yield() { fakeAdvance(1); }
+inline void delay(unsigned long amount) { fakeAdvance(amount); }
+inline void pinMode(int pin, int) { fakeEvent("mode:" + std::to_string(pin)); }
 inline void digitalWrite(int pin, int value) {
   fakePins[pin] = value;
-  fakeEvents.push_back("pin:" + std::to_string(pin) + ":" + std::to_string(value));
+  fakeEvent("pin:" + std::to_string(pin) + ":" + std::to_string(value));
 }
 
 class String {
@@ -93,30 +103,71 @@ private:
 };
 
 struct FakeSerial {
-  void begin(unsigned) { fakeEvents.push_back("serial"); }
-  template<class T> void print(const T &) {}
-  template<class T> void println(const T &) {}
-  void println() {}
-  void printf(const char *, ...) {}
+  unsigned baud = 115200;
+  size_t totalBytes = 0;
+  size_t validPacketLogs = 0, badCrcLogs = 0;
+  bool chargeWireTime = false;
+  uint64_t fractionalBits = 0;
+  std::string output;
+  void begin(unsigned nextBaud) { baud = nextBaud; fakeEvent("serial"); }
+  void capture(const std::string &text) {
+    if (text == "CRC VALID") ++validPacketLogs;
+    if (text == "CRC TIDAK COCOK") ++badCrcLogs;
+    totalBytes += text.size();
+    if (output.size() < 65536) output.append(text, 0, 65536 - output.size());
+    if (chargeWireTime) {
+      fractionalBits += text.size() * 10000;
+      const uint32_t milliseconds = fractionalBits / baud;
+      fractionalBits %= baud;
+      fakeAdvance(milliseconds);
+    }
+  }
+  template<class T> void print(const T &value) { std::ostringstream out; out << value; capture(out.str()); }
+  void print(const String &value) { capture(value.c_str()); }
+  void print(const IPAddress &value) {
+    capture(std::to_string(value[0]) + "." + std::to_string(value[1]) + "." +
+      std::to_string(value[2]) + "." + std::to_string(value[3]));
+  }
+  template<class T> void println(const T &value) { print(value); println(); }
+  void println() { capture("\r\n"); }
+  void printf(const char *format, ...) {
+    char text[512]; va_list args; va_start(args, format);
+    int count = std::vsnprintf(text, sizeof(text), format, args); va_end(args);
+    if (count > 0) capture(std::string(text, std::min(static_cast<size_t>(count), sizeof(text) - 1)));
+  }
 };
 inline FakeSerial Serial;
 class SoftwareSerial {
 public:
   SoftwareSerial(int, int) {}
-  template<class... T> void begin(T...) { fakeEvents.push_back("lora"); }
+  template<class... T> void begin(T...) { started = true; fakeEvent("lora"); }
   bool overflow() { bool result = overrun; overrun = false; return result; }
   int available() const { return static_cast<int>(bytes.size()); }
-  char read() { char c = bytes.front(); bytes.pop_front(); return c; }
-  void feed(const std::string &text) { bytes.insert(bytes.end(), text.begin(), text.end()); }
+  char read() { char c = bytes.front(); bytes.pop_front(); ++readBytes; return c; }
+  void feed(const std::string &text) {
+    for (char c : text) {
+      if (bytes.size() >= capacity) { overrun = true; ++droppedBytes; }
+      else bytes.push_back(c);
+    }
+    highWater = std::max(highWater, bytes.size());
+  }
   std::deque<char> bytes;
+  size_t capacity = 512, highWater = 0, droppedBytes = 0, readBytes = 0;
   bool overrun = false;
+  bool started = false;
 };
-struct FakeWire { void begin(int, int) {} };
+struct FakeWire {
+  bool present = true;
+  int probes = 0;
+  void begin(int, int) {}
+  void beginTransmission(int) { ++probes; }
+  int endTransmission() { return present ? 0 : 2; }
+};
 inline FakeWire Wire;
 class LiquidCrystal_I2C {
 public:
   LiquidCrystal_I2C(int, int, int) {}
-  void init() { fakeEvents.push_back("lcd"); }
+  void init() { fakeEvent("lcd"); ++initializations; fakeAdvance(initDelay); }
   void backlight() {}
   void clear() { row = 0; lines[0].clear(); lines[1].clear(); }
   void setCursor(int, int nextRow) { row = nextRow; }
@@ -128,19 +179,30 @@ public:
   }
   std::string lines[2];
   int row = 0;
+  unsigned initializations = 0, initDelay = 0;
 };
 struct FakeWifi {
   int state = WL_CONNECTED;
-  void persistent(bool) {}
-  void mode(int) {}
+  int wifiMode = WIFI_OFF, sleepMode = -1;
+  float outputPower = -1;
+  bool persistence = false, automaticReconnect = true;
+  std::vector<uint32_t> begins;
+  void persistent(bool enabled) { persistence = enabled; }
+  void mode(int mode) { wifiMode = mode; if (mode == WIFI_OFF) state = 0; }
   void hostname(const char *) {}
-  void setAutoReconnect(bool) {}
-  void begin(const char *, const char *) {}
+  void setAutoReconnect(bool enabled) { automaticReconnect = enabled; }
+  void setOutputPower(float value) { outputPower = value; }
+  bool setSleepMode(int mode) { sleepMode = mode; return true; }
+  void begin(const char *, const char *) { begins.push_back(fakeNow); }
   int status() const { return state; }
   IPAddress localIP() const { return IPAddress(192, 168, 1, 20); }
 };
 inline FakeWifi WiFi;
-struct FakeEsp { uint32_t random() { return ++next * 2654435761u; } uint32_t next = 0; };
+struct FakeEsp {
+  uint32_t random() { return ++next * 2654435761u; }
+  String getResetReason() { return "Power on (desktop model)"; }
+  uint32_t next = 0;
+};
 inline FakeEsp ESP;
 class WiFiUDP {
 public:
@@ -159,9 +221,10 @@ public:
   IPAddress remoteIP() const { return IPAddress(192, 168, 1, 10); }
   void beginPacket(IPAddress, unsigned) {}
   void write(const uint8_t *, size_t) {}
-  void endPacket() {}
+  void endPacket() { ++sentPackets; }
   std::deque<std::string> packets;
   std::string current;
+  unsigned sentPackets = 0;
 };
 
 inline std::vector<tcp_pcb *> fakePcbs;
@@ -171,6 +234,7 @@ inline std::string fakeWritten;
 inline err_t fakeConnectResult = ERR_OK;
 inline err_t fakeWriteResult = ERR_OK;
 inline bool fakeAllocationFailure = false;
+inline std::vector<uint32_t> fakeConnectTimes;
 extern "C" {
 inline tcp_pcb *tcp_new() {
   if (fakeAllocationFailure) return nullptr;
@@ -181,6 +245,7 @@ inline void tcp_err(tcp_pcb *pcb, void (*callback)(void *, err_t)) { pcb->error 
 inline void tcp_recv(tcp_pcb *pcb, err_t (*callback)(void *, tcp_pcb *, pbuf *, err_t)) { pcb->receive = callback; }
 inline void tcp_nagle_disable(tcp_pcb *) {}
 inline err_t tcp_connect(tcp_pcb *pcb, const ip_addr_t *, uint16_t, err_t (*callback)(void *, tcp_pcb *, err_t)) {
+  fakeConnectTimes.push_back(fakeNow);
   pcb->connect = callback; return fakeConnectResult;
 }
 inline uint16_t tcp_sndbuf(tcp_pcb *pcb) { return pcb->capacity; }

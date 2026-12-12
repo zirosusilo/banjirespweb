@@ -3,6 +3,7 @@
 #include <WiFiUdp.h>
 #include "telemetry_tcp.h"
 #include "telemetry_protocol.h"
+#include "receiver_options.h"
 
 // =====================================================
 // TELEMETRI WIFI - JARINGAN LOKAL TANPA INTERNET
@@ -25,10 +26,12 @@ static bool serverIpReady = false;
 static bool serverIpStatic = false;
 static bool discoveryStarted = false;
 static bool networkReady = false;
+static bool wifiStarted = false;
+static unsigned long telemetryPreparedAt = 0;
 static unsigned long lastDiscoveryAt = 0;
 static unsigned long lastWifiTry = 0;
 static unsigned long lastWifiLog = 0;
-static const unsigned long HTTP_INTERVAL = 1000;
+static const unsigned long HTTP_INTERVAL = SIAGA_SEND_INTERVAL_MS;
 static const unsigned long HTTP_DEADLINE = 500;
 static const char DISCOVERY_PREFIX[] = "SIAGA-DISCOVER:";
 static const char DISCOVERY_REPLY[] = "SIAGA-SERVER";
@@ -87,7 +90,6 @@ static void updateDiscovery(unsigned long now) {
     serverIpReady = true;
     discoveryUdp.stop();
     discoveryStarted = false;
-    lastHttpAttempt = now - HTTP_INTERVAL;
     Serial.print(F("Server ditemukan: "));
     Serial.println(serverIp);
     return;
@@ -101,26 +103,37 @@ static void updateDiscovery(unsigned long now) {
   discoveryUdp.endPacket();
 }
 
-void beginTelemetry() {
-  WiFi.persistent(false);
+static void startTelemetryWifi(unsigned long now) {
+  wifiStarted = true;
   WiFi.mode(WIFI_STA);
   WiFi.hostname("siaga-lora-rx");
-  WiFi.setAutoReconnect(true);
+  WiFi.setOutputPower(SIAGA_WIFI_TX_POWER_DBM);
+  WiFi.setSleepMode(WIFI_MODEM_SLEEP);
+  WiFi.setAutoReconnect(false);
   WiFi.begin(SIAGA_WIFI_SSID, SIAGA_WIFI_PASSWORD);
-  lastWifiTry = millis();
+  lastWifiTry = now;
+  Serial.print(F("WiFi station: menyambung ke "));
+  Serial.println(SIAGA_WIFI_SSID);
+}
+
+void beginTelemetry() {
+  WiFi.persistent(false);
+  telemetryPreparedAt = millis();
+  lastHttpAttempt = telemetryPreparedAt - HTTP_INTERVAL;
   snprintf(deviceBoot, sizeof(deviceBoot), "%08lx%08lx", (unsigned long)ESP.random(), (unsigned long)ESP.random());
   telemetrySigner.begin(SIAGA_SIGNING_KEY);
   telemetryClient.setTimeout(500);
   serverIpStatic = parseServerHost();
   serverIpReady = serverIpStatic;
-  Serial.print(F("WiFi station: menyambung ke "));
-  Serial.println(SIAGA_WIFI_SSID);
+  Serial.print(F("WiFi mulai setelah (ms): "));
+  Serial.println(SIAGA_WIFI_STARTUP_MS);
   if (serverIpStatic) {
     Serial.print(F("Server tetap: "));
     Serial.println(serverIp);
   } else {
     Serial.println(F("Server: deteksi otomatis lewat UDP (atau isi SERVER_HOST di .env)"));
   }
+  if (SIAGA_WIFI_STARTUP_MS == 0) startTelemetryWifi(telemetryPreparedAt);
 }
 
 void queueTelemetry() {
@@ -173,6 +186,10 @@ static bool buildTelemetryRequest() {
 
 void updateTelemetry() {
   unsigned long now = millis();
+  if (!wifiStarted) {
+    if (now - telemetryPreparedAt < SIAGA_WIFI_STARTUP_MS) return;
+    startTelemetryWifi(now);
+  }
   if (WiFi.status() != WL_CONNECTED) {
     if (networkReady) {
       networkReady = false;
@@ -186,7 +203,7 @@ void updateTelemetry() {
       Serial.println(F("WiFi terputus; telemetri menunggu koneksi kembali."));
     }
     if (telemetryPhase != TELEMETRY_IDLE) finishTelemetry(false);
-    if (now - lastWifiTry > 20000) {
+    if (now - lastWifiTry >= 30000) {
       lastWifiTry = now;
       WiFi.begin(SIAGA_WIFI_SSID, SIAGA_WIFI_PASSWORD);
     }

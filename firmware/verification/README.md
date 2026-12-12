@@ -1,77 +1,84 @@
-# Verifikasi firmware tanpa perangkat
+# Verifikasi receiver satu ESP8266
 
-Firmware receiver berhasil dikompilasi sebelum dan sesudah perubahan dengan konfigurasi yang sama: `esp8266:esp8266:nodemcuv2`, ESP8266 core **3.1.2**, Xtensa GCC **10.3.0**, CPU 80 MHz, cache 32 KiB / IRAM 32 KiB, dan LiquidCrystal I2C **1.1.2**. Kedua build memakai SSID dan kunci sintetis yang sama pada salinan terisolasi. Konfigurasi privat instalasi tidak digunakan untuk pengukuran.
+Versi ini memakai USB laptop sebagai catu daya dan Wi-Fi untuk telemetri. Interval pengiriman serta permintaan sesi/retry default **3.000 ms**, jeda startup Wi-Fi **3.000 ms setelah persiapan receiver**, retry Wi-Fi **30.000 ms**, dan deadline HTTP **500 ms**. Log rinci dipertahankan. Tabel CRC 512 byte dihapus sesuai persetujuan pengguna; CRC memakai implementasi bitwise ringkas.
 
-Tidak ada perangkat ESP8266 yang tersambung selama verifikasi. Hasil kompilasi, hasil model desktop, dan waktu eksekusi di ESP8266 merupakan hal berbeda. Boot, upload, gangguan listrik, penggunaan heap saat Wi-Fi aktif, serta waktu loop pada ESP8266 belum diukur.
+Tidak dilakukan upload atau pengujian perangkat fisik. Model desktop menjalankan source sketch sebenarnya dengan platform tiruan; kompilasi target memakai core dan pustaka sebenarnya. Interupsi SoftwareSerial/SDK, radio, USB, regulator, watchdog, heap dan waktu CPU ESP8266 tidak diemulasi. Hasil ini belum membuktikan kestabilan listrik atau menjelaskan penyebab board sebelumnya berhenti.
 
-## Hasil memori dari ELF
+## Kompilasi dan memori
 
-| Ukuran | Sebelum | Sesudah | Perubahan |
+Ketiga target **berhasil dikompilasi** dengan ESP8266 core **3.1.2**, Xtensa GCC **10.3.0**, CPU 80 MHz, cache 32 KiB / IRAM 32 KiB, dan LiquidCrystal I2C **1.1.2**. Salinan terisolasi memakai kredensial sintetis yang sama. Ketiganya menghasilkan ukuran segmen berikut yang sama:
+
+- `esp8266:esp8266:nodemcuv2` — NodeMCU 1.0 / ESP-12E: [`build-nodemcuv2.txt`](build-nodemcuv2.txt).
+- `esp8266:esp8266:d1_mini` — D1 Mini: [`build-d1_mini.txt`](build-d1_mini.txt).
+- `esp8266:esp8266:d1` — D1 R1: [`build-d1.txt`](build-d1.txt).
+
+| Ukuran ELF NodeMCU | Baseline awal | Versi tabel CRC sebelumnya | Versi saat ini |
 |---|---:|---:|---:|
-| Kode dalam IRAM | 29.791 byte | 29.791 byte | tetap |
-| Cadangan cache instruksi | 32.768 byte | 32.768 byte | tetap |
-| IRAM + cache dalam laporan Arduino | 62.559 / 65.536 byte | 62.559 / 65.536 byte | tetap, 95% |
-| Data/konstanta/global statis dalam RAM | 30.876 byte | 30.820 byte | turun 56 byte |
-| Kode/konstanta dalam flash | 269.708 byte | 265.412 byte | turun 4.296 byte, sekitar 1,59% |
+| RAM statis | 30.876 byte | 30.820 byte | 30.868 byte |
+| Kode IRAM | 29.791 byte | 29.791 byte | 29.791 byte |
+| Cadangan cache instruksi | 32.768 byte | 32.768 byte | 32.768 byte |
+| IRAM + cache pada laporan Arduino | 62.559 / 65.536 byte | 62.559 / 65.536 byte | 62.559 / 65.536 byte |
+| Kode/konstanta flash | 269.708 byte | 265.412 byte | 265.832 byte |
 
-Laporan 95% mencakup cache yang dicadangkan; ruang kode IRAM yang tersisa pada pengaturan ini sekitar **2.977 byte**. Seluruh simbol kode IRAM berukuran sama sebelum dan sesudah perubahan. Optimasi ini tidak mengurangi IRAM dan tidak membuktikan bahwa IRAM menjadi penyebab perangkat berhenti sebelumnya.
+Dibanding versi tepat sebelumnya, tambahan startup, pemeriksaan LCD dan diagnosis reset menghasilkan **+48 byte RAM statis dan +420 byte flash**, termasuk penghapusan tabel CRC. Dibanding baseline awal, flash turun **3.876 byte**, sekitar **1,44%**, dan RAM statis turun 8 byte. Ukuran total tidak turun hanya karena satu tabel dihapus. Angka IRAM 95% mencakup cache yang dicadangkan; sisa ruang kode IRAM sekitar **2.977 byte** dan tidak berubah.
 
-RAM statis bukan ukuran puncak heap. Buffer HTTP 768 byte sekarang berada dalam penyimpanan statis; versi awal memesan String HTTP 1.024 byte di heap dan membuat String sementara untuk JSON, teks tanda tangan dan format HTTP. Serialisasi request serta HMAC kini tidak membuat alokasi dinamis sendiri. lwIP, Wi-Fi, penerimaan String LoRa dan pustaka lain masih memakai memori dinamis. Penurunan heap nyata tidak dikuantifikasi tanpa perangkat.
+RAM statis bukan puncak heap saat berjalan. Request 768 byte dan JSON 256 byte menggunakan buffer tetap; serializer dan konteks kunci HMAC tidak membuat alokasi dinamis sendiri. Wi-Fi, lwIP, String LoRa dan pustaka lain masih memakai heap. Peringatan metadata pustaka LCD yang menyebut AVR ada pada ketiga build; kompilasi berhasil, fungsi fisiknya belum diuji. [`build-original.txt`](build-original.txt) menyimpan laporan baseline; [`build-optimized.txt`](build-optimized.txt) sekarang merupakan salinan laporan NodeMCU saat ini.
 
-Laporan build mentah: [`build-original.txt`](build-original.txt) dan [`build-optimized.txt`](build-optimized.txt). Pustaka LCD menyatakan arsitektur AVR pada metadata dan menghasilkan peringatan yang sama pada kedua build; kompilasi berhasil. Fungsi LCD tetap memerlukan pemeriksaan pada perangkat.
+## Pengujian yang lulus
 
-## Benchmark CPU desktop
+**11 tes Node asli lulus, 0 gagal, 0 dilewati** (`npm test`, 9.839,1074 ms pada run yang direkam). SHA-256 kedua berkas tes dan `package.json` sama dengan snapshot awal. Durasi runner bukan ukuran kecepatan firmware.
 
-Windows x64, MinGW GCC **16.2.0**, `-O2`. Harness mengambil implementasi CRC awal langsung dari snapshot sketch, lalu membandingkannya dengan fungsi baru. Fungsi CRC baru menggunakan tabel 512 byte di flash pada ESP8266. Model String desktop memakai `std::string`, sehingga biaya akses String dan akses tabel flash tidak meniru prosesor ESP8266.
+**14 kelompok pemeriksaan firmware asli lulus** tanpa mengubah assertion di `firmware_checks.cpp`: CRC dan 10.000 payload acak, startup, field, validasi paket, resinkronisasi frame, koordinat, batas request, parser HTTP, TCP timeout/backpressure, lifecycle pbuf/FIN/reset/overflow, sesi/POST/counter, LoRa saat jaringan gagal, batas UDP, serta LCD/buzzer. Runner menggunakan opsi yang tetap didukung `SIAGA_SEND_INTERVAL_MS=1000` dan `SIAGA_WIFI_STARTUP_MS=0` untuk assertion lama tersebut. Pengujian default produksi dilakukan terpisah.
 
-Benchmark terakhir menjalankan **250.000 CRC per trial**, sembilan trial per versi, dengan urutan versi bergantian dan 64 payload bervariasi berukuran 75 byte.
+Integrasi menjalankan pembuat request C++ dengan BearSSL dari core yang sama, membandingkan tanda tangan dengan Node HMAC, dan mengirim ke backend nyata pada loopback: **204 diterima**, replay **409 ditolak**. Penyimpanan sementara dan kunci sintetis digunakan.
 
-| Waktu untuk 250.000 CRC | Sebelum | Sesudah |
+**9 skenario model trafik default 3 detik lulus**. Setiap skenario dijalankan sebagai proses baru agar waktu, state statis dan alokasi tidak terbawa dari skenario lain. Model memasukkan byte pada 9.600 baud/8N1 ke antrean 512 byte, memperhitungkan waktu serialisasi log 115.200 baud, dan memanggil callback TCP terfragmentasi. Model LCD memasukkan jeda 1.050 ms dari dua `delay()` utama pustaka; biaya mikrodetik/I2C dan interupsi tidak disimulasikan.
+
+| Skenario | Hasil model |
+|---|---|
+| ESP/USB tanpa periferal, 60 detik | LCD tidak diinisialisasi; buzzer LOW; tidak ada request sensor tanpa data valid. |
+| LCD startup dengan UART penuh | 496 byte meluap, 6 frame awal tidak diproses; frame berikutnya pulih. Tidak ada overflow tambahan sesudah startup. |
+| UART penuh sampai 60 detik lalu 2 paket/detik | Penerimaan pulih setelah startup; HTTP dapat menunggu sela frame dan kembali mengirim saat trafik normal. |
+| Trafik stabil satu jam, 2 paket/detik | **7.200 dari 7.200 frame valid diproses**, 0 byte hilang, antrean tertinggi 217 byte termasuk startup; 1 sesi + **1.198 POST**. Log tetap aktif, sekitar 1.016.390 byte. |
+| Kegagalan jaringan 10 menit | **1.200 dari 1.200 frame diproses**, 0 byte hilang; koneksi timeout/reset, HTTP 409/503, respons terlalu panjang/tidak lengkap, kehilangan Wi-Fi dan rediscovery diperiksa. |
+| Wi-Fi tidak tersedia 2 menit | **240 dari 240 frame diproses**, 0 byte hilang; 4 pemanggilan sambung dengan jarak minimal 30 detik. |
+| CRC rusak dan flood | 160 frame valid diproses, 80 CRC rusak ditolak; injeksi 1.700 byte dengan antrean pengujian diperbesar membuktikan batas 512 byte per pemanggilan, lalu satu frame pemulihan diterima. UDP flood dibatasi 2 datagram per pass. |
+| Rollover `millis()` 32 bit | 240 frame diproses melewati wrap; startup, timeout dan jarak request tetap benar. |
+| Counter maksimum | Boot ID diperbarui sebelum counter dipakai kembali, request berikutnya memakai identitas baru. |
+
+Semua skenario memeriksa jarak request minimal 3.000 ms, parameter station/modem sleep/daya, retry Wi-Fi minimal 30 detik, dan pelepasan PCB/pbuf pada akhir. Skenario bertrafik memeriksa bahwa timeout LoRa menurunkan buzzer setelah pengirim berhenti. Alokasi model TCP tertinggi satu PCB; ini bukan pengukuran heap ESP. Gap loop model tertinggi 14 ms pada trafik tersebut hanya mencakup waktu yang sengaja dimodelkan dan **bukan batas waktu loop perangkat**. Snapshot log model dibatasi 64 KiB; penghitung byte serta frame tetap mencakup seluruh run.
+
+Hasil terstruktur, ukuran tiap target, hasil historis, hash source dan hash tes tersimpan di [`results.json`](results.json). Hash source dibandingkan dengan salinan yang dikompilasi dan diuji. Semua komentar baris asli pada `.ino` dan `telemetry.h` tetap persis dan berurutan.
+
+## Benchmark CRC saat ini
+
+Windows x64, MinGW GCC **16.2.0**, `-O2`; 250.000 CRC per trial, sembilan trial dengan urutan bergantian dan 64 payload bervariasi berukuran 75 byte. Fungsi baseline diambil langsung dari snapshot awal.
+
+| Waktu desktop | Baseline bitwise | CRC ringkas saat ini |
 |---|---:|---:|
-| Median 9 trial | 332,8919 ms | 69,7634 ms |
-| Trial tercepat dalam pengukuran terakhir | 317,0045 ms | 67,7470 ms |
+| Median 9 trial | 314,7177 ms | 322,6936 ms |
+| Trial tercepat | 312,3353 ms | 319,8476 ms |
 
-Perbandingan median: **4,77× lebih cepat untuk operasi CRC pada desktop ini**. Waktu tercepat sesudah perubahan sekitar **0,271 µs per CRC** pada PC. Ini bukan waktu CRC di ESP8266 atau percepatan sistem keseluruhan. Angka 20× belum terbukti.
-
-## Perubahan yang diperiksa
-
-- TCP memakai callback lwIP untuk memulai koneksi, mengantrekan paling banyak 256 byte per loop, dan membaca paling banyak 128 byte respons per loop. Tidak ada penantian sinkron `WiFiClient::connect()` atau flush sebelum pembatalan. Deadline satu percobaan 500 ms diperiksa dari loop.
-- Request dibatasi 768 byte, JSON dibatasi 256 byte, respons dibatasi 4.096 byte, dan data TCP yang belum dikonsumsi dibatasi 1.536 byte. Buffer kecil ditolak tanpa mengirim request terpotong.
-- Konteks kunci HMAC-SHA-256 digunakan kembali. Input tanda tangan tetap `nonce + "\n" + boot + "\n" + counter + "\n" + body`. Header API key, nonce, boot dan counter tetap diperlukan; backend menolak replay.
-- Sampel terbaru disalin saat paket valid masuk. Paket baru yang tiba selama request sedang berjalan tetap diantrekan untuk percobaan berikutnya. Jarak percobaan minimal 1.000 ms dipertahankan.
-- Frame LoRa yang tergabung atau melampaui buffer dapat disinkronkan kembali pada awalan `GPS=`. Overflow membuang frame rusak; CRC tetap diperiksa sebelum data dipakai. NaN, infinity dan sequence di luar rentang ditolak.
-- Buzzer LOW menjadi tindakan pertama di `setup()`. Tampilan pembuka 1,5 detik tetap melayani LoRa dan buzzer. Fungsi LCD dan pola alarm dipertahankan untuk paket valid.
-- Semua komentar asli pada sketch dan `telemetry.h` dipertahankan persis dan dalam urutan semula.
-
-## Cakupan pengujian
-
-**11 tes aplikasi yang sudah ada lulus, 0 gagal, 0 dilewati.** SHA-256 `tests/server.test.js`, `tests/setup.test.js`, dan `package.json` sama dengan snapshot awal. Durasi test runner awal 7.512,2245 ms; pengujian sesudah perubahan 25.257,0349 ms dilakukan bersamaan dengan kompilasi dan benchmark. Waktu suite ini tidak dipakai sebagai ukuran performa firmware.
-
-**14 kelompok pemeriksaan C++ tambahan lulus**: CRC terhadap 10.000 payload acak dan vektor Modbus; startup; pengambilan field; validasi paket; pemulihan frame serial; batas koordinat; request maksimum/buffer kecil; respons HTTP terfragmentasi dan invalid; TCP timeout/backpressure; kepemilikan rantai pbuf, node kosong, FIN/reset/overflow; session/POST/throttle/counter; LoRa saat jaringan gagal; batas kerja UDP; serta LCD dan pola buzzer.
-
-Model waktu, GPIO, serial dan TCP dikendalikan harness. Tes kepemilikan buffer memakai model pbuf dan callback; ini menguji logika aplikasi, bukan implementasi lwIP nyata atau interupsi SoftwareSerial. Kompilasi ESP8266 memakai header dan pustaka core yang sebenarnya.
-
-Pemeriksaan integrasi menjalankan kode C++ pembuat request dengan BearSSL dari core yang sama, memverifikasi tanda tangannya secara independen dengan Node, lalu mengirim body dan header ke backend nyata pada loopback: **204 diterima**, pengiriman ulang **409 ditolak**. Seluruh pemeriksaan memakai kunci sintetis dan penyimpanan sementara.
-
-Hasil terstruktur, hash source, hash tes asli, serta lingkungan pengukuran tersimpan di [`results.json`](results.json).
+Rasio median **0,975×**: run ini sekitar 2,5% lebih lambat pada PC. CRC ringkas mengutamakan penghapusan tabel sesuai pilihan pengguna. Hasil **4,77×** sebelumnya adalah benchmark tabel yang sudah dihapus, disimpan sebagai data historis di JSON. Tidak ada pengukuran CRC di ESP8266 atau bukti percepatan seluruh sistem 20×.
 
 ## Menjalankan ulang
 
-Pasang dependensi aplikasi dan siapkan compiler C++ desktop yang menyediakan `g++`, serta source ESP8266 core **3.1.2**. Simpan snapshot sketch sebelum perubahan di luar folder receiver aktif; snapshot perlu memuat `.ino` dan `telemetry.h`. Kredensial aslinya tidak diperlukan.
+Siapkan dependensi aplikasi, compiler C++ desktop, dan source ESP8266 core **3.1.2**. Suite lama memerlukan snapshot awal berisi `.ino` dan `telemetry.h`; simulator produksi dapat berjalan tanpa snapshot. Kedua skrip membuat salinan tanpa `secrets.h` privat dan menghasilkan kredensial sintetis.
 
 ```powershell
 npm test
 node scripts/verify-firmware.mjs "C:\path\esp8266\3.1.2" "C:\path\snapshot\siaga_lora_rx" "C:\mingw64\bin\g++.exe"
+node scripts/simulate-receiver.mjs "C:\path\esp8266\3.1.2" "C:\mingw64\bin\g++.exe"
 ```
 
-Argumen terakhir opsional dapat menentukan folder artefak. Jika tidak diberikan, skrip membuat folder sementara dan menampilkan lokasinya. Skrip menyalin source aktif tanpa `secrets.h`, membuat konfigurasi sintetis, memeriksa komentar asli, membangun pemeriksaan desktop, menjalankan benchmark, lalu memeriksa integrasi backend.
+Argumen terakhir opsional pada masing-masing skrip menentukan direktori artefak; tanpa argumen itu direktori sementara dibuat. Untuk mengukur memori, kompilasikan snapshot dan source aktif dengan core, board, opsi CPU/cache, pustaka dan kredensial sintetis yang sama. Contoh target: `arduino-cli compile --fqbn esp8266:esp8266:nodemcuv2 --build-path <folder-build> <folder-sketch>`. Build ini memakai path pendek melalui drive sementara untuk menghindari batas panjang path Windows. Waktu build bukan waktu firmware.
 
-Untuk membandingkan memori, kompilasikan snapshot dan source aktif dengan board, core, pustaka, opsi CPU/cache serta konfigurasi sintetis yang sama. Perbandingan di atas memakai `arduino-cli compile --fqbn esp8266:esp8266:nodemcuv2 --build-path <folder-build> <folder-sketch>`. Build komputer ini menggunakan path pendek melalui drive sementara agar toolchain tidak terkena batas panjang path Windows. Waktu kompilasi bukan waktu eksekusi firmware.
+## Batas praktis dan pemeriksaan perangkat berikutnya
 
-## Batas performa yang masih ada
+Pada UART **9.600 baud, 8N1**, 100 byte memerlukan sekitar **104,17 ms** di luar waktu radio. Interval 3 detik sengaja membatasi traffic Wi-Fi dan kecepatan dashboard. LCD/buzzer tetap mengikuti setiap paket valid. Permintaan sesi juga memakai slot 3 detik, sehingga boot atau server restart dapat menambah satu slot sebelum POST pertama. Data lama ditandai server setelah **10 detik** secara default; `.env` instalasi lama perlu `STALE_MS=10000`. Timeout LoRa lokal tetap 2 detik.
 
-Pada UART **9.600 baud, 8N1**, tiap byte memerlukan 10 bit. Frame 100 byte membutuhkan sekitar **104,17 ms** untuk melewati UART, di luar waktu radio. Pengiriman telemetry sengaja dibatasi paling cepat satu percobaan setiap **1.000 ms**. Waktu Wi-Fi, radio, LCD, SDK dan server juga tetap berpengaruh.
+Byte diproses paling banyak 512 per pemanggilan; TCP mengirim paling banyak 256 byte dan membaca paling banyak 128 byte per tahap loop. Deadline HTTP 500 ms membatasi usia percobaan, bukan penantian selama 500 ms. Jalur sinkron koneksi/flush sebelumnya telah diganti callback dan abort langsung. Biaya log, LCD, HMAC, SDK dan callback tetap memerlukan waktu nyata. Trafik UART tanpa sela dapat menunda request baru karena firmware mendahulukan frame yang sedang masuk.
 
-Versi awal memiliki timeout koneksi sinkron 300 ms; source core 3.1.2 juga menunjukkan flush maksimal 300 ms pada jalur `WiFiClient::abort()` ketika masih ada data yang belum diakui. Itu batas yang dikonfigurasi, bukan durasi yang diamati di perangkat. Jalur tersebut telah diganti dengan operasi bertahap dan pembatalan langsung. Deadline baru 500 ms membatasi usia percobaan HTTP, bukan berarti loop berhenti selama 500 ms.
+Jeda startup dan pemeriksaan LCD membantu boot tanpa periferal. Modem sleep dan batas 17,5 dBm mempertahankan CPU untuk serial sambil mengatur aktivitas radio; penghematan arus belum diukur dan jangkauan dapat berkurang. `WiFi.begin()` serta SDK tetap memiliki perilaku yang tidak disimulasikan. Inisialisasi pustaka LCD yang terpasang masih bisa kehilangan frame pada trafik awal penuh seperti yang ditunjukkan model. Tidak ada fitur atau log lain yang dipangkas.
 
-Belum ada bukti bahwa seluruh sistem mencapai performa terbaik yang mungkin. Batas UART dan throttle tetap berlaku, sedangkan pengukuran siklus loop, heap dan kehilangan byte pada perangkat diperlukan untuk menilai perbaikan runtime sesungguhnya.
+Belum ada bukti bahwa ini optimum absolut atau kebal reset. Pengukuran berikutnya memerlukan board: boot pertama tanpa periferal pada USB laptop, catat `Reset: ...` pada 115200 baud, lalu periksa penerimaan serial, heap dan loop selama Wi-Fi aktif dan saat hotspot/server dimatikan. Karakter ROM boot 74880 baud dapat terlihat acak pada monitor 115200. Kegagalan upload sebelumnya memerlukan teks error uploader untuk diagnosis; source dan simulasi tidak menentukan keadaan flash/regulator/USB fisik.
