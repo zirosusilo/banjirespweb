@@ -1,5 +1,5 @@
 {
-  "measuredAt": "2026-12-12T04:37:31.069Z",
+  "measuredAt": "2026-12-12T05:10:05.332Z",
   "hardware": "No ESP8266 connected; no upload, boot, on-device heap, power or timing measurement",
   "firmwareCompiler": "ESP8266 core 3.1.2; Xtensa GCC 10.3.0; LiquidCrystal I2C 1.1.2; default 80 MHz and 32-KiB instruction cache",
   "memory": {
@@ -49,11 +49,11 @@
       "iterations": 250000,
       "packetBytes": 75,
       "trials": 9,
-      "beforeMedianMs": 313.7591,
-      "afterMedianMs": 321.6061,
-      "beforeBestMs": 312.4844,
-      "afterBestMs": 320.4252,
-      "speedup": 0.975601
+      "beforeMedianMs": 391.9177,
+      "afterMedianMs": 380.407,
+      "beforeBestMs": 339.165,
+      "afterBestMs": 347.4917,
+      "speedup": 1.030259
     },
     "backendChecks": "C++ signature matches Node HMAC; real backend accepts payload (204) and rejects replay (409)",
     "environment": {
@@ -74,7 +74,7 @@
     }
   },
   "trafficSimulation": {
-    "measuredAt": "2026-12-12T04:28:43.212Z",
+    "measuredAt": "2026-12-12T05:06:32.473Z",
     "scenariosPassed": 9,
     "safetyChecksPassed": 5,
     "spanParserCppHeapAllocations": 0,
@@ -312,7 +312,7 @@
     "passed": 11,
     "failed": 0,
     "skipped": 0,
-    "runnerMs": 5491.0247,
+    "runnerMs": 12767.7366,
     "note": "Runner duration is not firmware performance",
     "preservedSha256": {
       "tests/server.test.js": "146d58f36b17a8d81ba10d91718a123b924df8c4d4646e6f889693f59b00a236",
@@ -327,8 +327,8 @@
     "packet_crc.h": "44580f96fd07326c624752d9ceecf426579baf19ac8b7d9a5649917207e28fc8",
     "receiver_options.h": "a15cd4262841b5d306086ee5ffc54e19818f590350a44d4b1e7bb18708e8c3dc",
     "secrets.example.h": "358910b4e46cd4fb8a39834a1dcbde0aa9bc1c7d10fb45a17ce39bd3c6ae71a7",
-    "siaga_lora_rx.ino": "f3c6b6398b89d14d9eee7b9c166c1c472538b85030145d13ecd601bb1447edc6",
-    "telemetry.h": "24f9fc0c8c09211d69478d6fcdc7f321747f87bd9b45d7ceccd3690f695f37e0",
+    "siaga_lora_rx.ino": "014b4ddc3a08db7629fa2652cd11eb9fce899aa90a1219c63babc676d5789869",
+    "telemetry.h": "bf3ad53581b49ff295872458dd1ce74fc169b2ecc321a8e0db692e0d467bf45e",
     "telemetry_codec.h": "d41a8e2cb46834ad008d1c6a2fd5d42c2274f1ee025b339017b47ed4b744ca1a",
     "telemetry_protocol.h": "43e5788443186a0a0768be5c30e22b1f4fd715a6ae927b278b1054a14a0f4b8e",
     "telemetry_tcp.h": "83cf6f34fd3054b53dd241b9eb2ea3e8e0fa97ff35eab094674d5a1d5c146a51"

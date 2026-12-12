@@ -4,6 +4,13 @@
 #include "fake_platform.h"
 #include "siaga_lora_rx.ino"
 
+static_assert(sizeof(lastPacketTime) == sizeof(uint32_t) && sizeof(lastLCDTime) == sizeof(uint32_t) &&
+              sizeof(lastBuzzerTime) == sizeof(uint32_t), "Receiver millis timestamps must be 32-bit.");
+static_assert(sizeof(telemetryPreparedAt) == sizeof(uint32_t) && sizeof(lastDiscoveryAt) == sizeof(uint32_t) &&
+              sizeof(lastWifiTry) == sizeof(uint32_t) && sizeof(lastWifiLog) == sizeof(uint32_t) &&
+              sizeof(lastHttpAttempt) == sizeof(uint32_t) && sizeof(httpStarted) == sizeof(uint32_t),
+              "Telemetry millis timestamps must be 32-bit.");
+
 static size_t heapAllocations = 0;
 
 void *operator new(size_t size) {

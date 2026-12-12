@@ -27,20 +27,20 @@ static bool serverIpStatic = false;
 static bool discoveryStarted = false;
 static bool networkReady = false;
 static bool wifiStarted = false;
-static unsigned long telemetryPreparedAt = 0;
-static unsigned long lastDiscoveryAt = 0;
-static unsigned long lastWifiTry = 0;
-static unsigned long lastWifiLog = 0;
-static const unsigned long HTTP_INTERVAL = SIAGA_SEND_INTERVAL_MS;
-static const unsigned long HTTP_DEADLINE = 500;
+static uint32_t telemetryPreparedAt = 0;
+static uint32_t lastDiscoveryAt = 0;
+static uint32_t lastWifiTry = 0;
+static uint32_t lastWifiLog = 0;
+static const uint32_t HTTP_INTERVAL = SIAGA_SEND_INTERVAL_MS;
+static const uint32_t HTTP_DEADLINE = 500;
 static const char DISCOVERY_PREFIX[] = "SIAGA-DISCOVER:";
 static const char DISCOVERY_REPLY[] = "SIAGA-SERVER";
 
 static bool telemetryPending = false;
 static bool haveSequence = false;
 static unsigned long queuedSequence = 0;
-static unsigned long lastHttpAttempt = 0;
-static unsigned long httpStarted = 0;
+static uint32_t lastHttpAttempt = 0;
+static uint32_t httpStarted = 0;
 static uint32_t httpCounter = 0;
 static char deviceBoot[17];
 static char serverNonce[33] = {};
@@ -83,7 +83,7 @@ static void startDiscovery() {
   }
 }
 
-static void updateDiscovery(unsigned long now) {
+static void updateDiscovery(uint32_t now) {
   if (!discoveryStarted) startDiscovery();
   if (!discoveryStarted) return;
 
@@ -113,7 +113,7 @@ static void updateDiscovery(unsigned long now) {
   discoveryUdp.endPacket();
 }
 
-static void startTelemetryWifi(unsigned long now) {
+static void startTelemetryWifi(uint32_t now) {
   wifiStarted = true;
   WiFi.mode(WIFI_STA);
   WiFi.hostname("siaga-lora-rx");
@@ -196,7 +196,7 @@ static bool buildTelemetryRequest() {
 }
 
 void updateTelemetry() {
-  unsigned long now = millis();
+  uint32_t now = millis();
   if (!wifiStarted) {
     if (now - telemetryPreparedAt < SIAGA_WIFI_STARTUP_MS) return;
     startTelemetryWifi(now);

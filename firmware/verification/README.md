@@ -22,7 +22,7 @@ RAM statis bukan puncak heap saat berjalan. Request 768 byte dan JSON 256 byte m
 
 ## Pengujian yang lulus
 
-**11 tes Node asli lulus, 0 gagal, 0 dilewati** (`npm test`, 5.491 ms pada run yang direkam). SHA-256 kedua berkas tes, `package.json`, dan suite firmware lama sama dengan snapshot awal. Durasi runner bukan ukuran kecepatan firmware.
+**11 tes Node asli lulus, 0 gagal, 0 dilewati** (`npm test`, durasi run tercatat di `results.json`). SHA-256 kedua berkas tes, `package.json`, dan suite firmware lama sama dengan snapshot awal. Durasi runner bukan ukuran kecepatan firmware.
 
 **14 kelompok pemeriksaan firmware lama lulus** tanpa mengubah `firmware_checks.cpp`. Runner membuat salinan sementara dan menyesuaikan hanya assignment fixture agar sesuai array tetap; seluruh assertion sumber asli tetap utuh. Pemeriksaan mencakup CRC dan 10.000 payload acak, startup, field, validasi paket, resinkronisasi frame, koordinat, batas request, parser HTTP, TCP timeout/backpressure, lifecycle pbuf/FIN/reset/overflow, sesi/POST/counter, LoRa saat jaringan gagal, batas UDP, serta LCD/buzzer. Runner menggunakan opsi yang tetap didukung `SIAGA_SEND_INTERVAL_MS=1000` dan `SIAGA_WIFI_STARTUP_MS=0` untuk assertion lama tersebut. Pengujian default produksi dilakukan terpisah.
 
@@ -35,14 +35,14 @@ Integrasi menjalankan pembuat request C++ dengan BearSSL dari core yang sama, me
 | ESP/USB tanpa periferal, 60 detik | LCD tidak diinisialisasi; buzzer LOW; tidak ada request sensor tanpa data valid. |
 | LCD startup dengan UART penuh | 496 byte meluap, 6 frame awal tidak diproses; frame berikutnya pulih. Tidak ada overflow tambahan sesudah startup. |
 | UART penuh sampai 60 detik lalu 2 paket/detik | Penerimaan pulih setelah startup; HTTP dapat menunggu sela frame dan kembali mengirim saat trafik normal. |
-| Trafik stabil satu jam, 2 paket/detik | **7.200 dari 7.200 frame valid diproses**, 0 byte hilang, antrean tertinggi 217 byte termasuk startup; 1 sesi + **1.198 POST**. Log tetap aktif, sekitar 1.016.390 byte. |
+| Trafik stabil satu jam, 2 paket/detik | **7.200 dari 7.200 frame valid diproses**, 0 byte hilang, antrean tertinggi 217 byte termasuk startup; 1 sesi + **1.198 POST**. Log tetap aktif, sekitar 1.196.390 byte. |
 | Kegagalan jaringan 10 menit | **1.200 dari 1.200 frame diproses**, 0 byte hilang; koneksi timeout/reset, HTTP 409/503, respons terlalu panjang/tidak lengkap, kehilangan Wi-Fi dan rediscovery diperiksa. |
 | Wi-Fi tidak tersedia 2 menit | **240 dari 240 frame diproses**, 0 byte hilang; 4 pemanggilan sambung dengan jarak minimal 30 detik. |
 | CRC rusak dan flood | 160 frame valid diproses, 80 CRC rusak ditolak; injeksi 1.700 byte dengan antrean pengujian diperbesar membuktikan batas 512 byte per pemanggilan, lalu satu frame pemulihan diterima. UDP flood dibatasi 2 datagram per pass. |
 | Rollover `millis()` 32 bit | 240 frame diproses melewati wrap; startup, timeout dan jarak request tetap benar. |
 | Counter maksimum | Boot ID diperbarui sebelum counter dipakai kembali, request berikutnya memakai identitas baru. |
 
-Semua skenario memeriksa jarak request minimal 3.000 ms, parameter station/modem sleep/daya, retry Wi-Fi minimal 30 detik, dan pelepasan PCB/pbuf pada akhir. Skenario bertrafik memeriksa bahwa timeout LoRa menurunkan buzzer setelah pengirim berhenti. Alokasi model TCP tertinggi satu PCB; ini bukan pengukuran heap ESP. Gap loop model tertinggi 14 ms pada trafik tersebut hanya mencakup waktu yang sengaja dimodelkan dan **bukan batas waktu loop perangkat**. Snapshot log model dibatasi 64 KiB; penghitung byte serta frame tetap mencakup seluruh run. Pemeriksaan zero-allocation menghitung C++ `operator new` pada pemanggilan parser span yang valid; source jalur utama juga menggunakan array stack dan tidak memanggil `String` helper.
+Semua skenario memeriksa jarak request minimal 3.000 ms, parameter station/modem sleep/daya, retry Wi-Fi minimal 30 detik, dan pelepasan PCB/pbuf pada akhir. Seluruh timestamp `millis()` menggunakan `uint32_t`, sehingga aritmetika wrap identik pada host Linux 64-bit, Windows, dan ESP8266 32-bit. Skenario bertrafik memeriksa bahwa timeout LoRa menurunkan buzzer setelah pengirim berhenti. Alokasi model TCP tertinggi satu PCB; ini bukan pengukuran heap ESP. Gap loop model tertinggi 16 ms pada trafik tersebut hanya mencakup waktu yang sengaja dimodelkan dan **bukan batas waktu loop perangkat**. Snapshot log model dibatasi 64 KiB; penghitung byte serta frame tetap mencakup seluruh run. Pemeriksaan zero-allocation menghitung C++ `operator new` pada pemanggilan parser span yang valid; source jalur utama juga menggunakan array stack dan tidak memanggil `String` helper.
 
 Hasil terstruktur, ukuran tiap target, hasil historis, hash source dan hash tes tersimpan di [`results.json`](results.json). Hash source dibandingkan dengan salinan yang dikompilasi dan diuji. Semua komentar baris asli pada `.ino` dan `telemetry.h` tetap persis dan berurutan.
 
@@ -52,10 +52,10 @@ Windows x64, MinGW GCC **16.2.0**, `-O2`; 250.000 CRC per trial, sembilan trial 
 
 | Waktu desktop | Baseline bitwise | CRC ringkas saat ini |
 |---|---:|---:|
-| Median 9 trial | 313,7591 ms | 321,6061 ms |
-| Trial tercepat | 312,4844 ms | 320,4252 ms |
+| Median 9 trial | 391,9177 ms | 380,4070 ms |
+| Trial tercepat | 339,1650 ms | 347,4917 ms |
 
-Rasio median **0,976×**: hasil praktis setara di desktop dalam noise trial. CRC ringkas mengutamakan penghapusan tabel sesuai pilihan pengguna. Hasil **4,77×** sebelumnya adalah benchmark tabel yang sudah dihapus, disimpan sebagai data historis di JSON. Tidak ada pengukuran CRC di ESP8266 atau bukti percepatan seluruh sistem 20×.
+Rasio median **1,030×**: hasil praktis setara di desktop dalam noise trial. CRC ringkas mengutamakan penghapusan tabel sesuai pilihan pengguna. Hasil **4,77×** sebelumnya adalah benchmark tabel yang sudah dihapus, disimpan sebagai data historis di JSON. Tidak ada pengukuran CRC di ESP8266 atau bukti percepatan seluruh sistem 20×.
 
 ## Menjalankan ulang
 

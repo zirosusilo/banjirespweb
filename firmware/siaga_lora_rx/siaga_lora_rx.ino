@@ -34,8 +34,8 @@ bool lcdPresent = false;
 SoftwareSerial LoRaSerial(LORA_RX, LORA_TX);
 
 // ---------------- INTERVAL ----------------
-const unsigned long LORA_TIMEOUT = 2000;
-const unsigned long LCD_INTERVAL = 2000;
+const uint32_t LORA_TIMEOUT = 2000;
+const uint32_t LCD_INTERVAL = 2000;
 
 // ---------------- DATA ----------------
 char gpsStatus[6] = "NOFIX";
@@ -53,9 +53,9 @@ char pumpStatus[4] = "OFF";
 
 unsigned long sequenceNumber = 0;
 
-unsigned long lastPacketTime = 0;
-unsigned long lastLCDTime = 0;
-unsigned long lastBuzzerTime = 0;
+uint32_t lastPacketTime = 0;
+uint32_t lastLCDTime = 0;
+uint32_t lastBuzzerTime = 0;
 
 bool loraConnected = false;
 
@@ -487,7 +487,7 @@ void updateBuzzer() {
     return;
   }
 
-  unsigned long interval = 0;
+  uint32_t interval = 0;
 
   if (strcmp(waterStatus, "BAHAYA") == 0) {
     interval = 150;
@@ -545,7 +545,7 @@ void setup() {
     Serial.println(F("LCD tidak terdeteksi; receiver tetap berjalan."));
   }
 
-  unsigned long startup = millis();
+  uint32_t startup = millis();
   while (millis() - startup < 1500) {
     receiveLoRa();
     checkLoRa();
