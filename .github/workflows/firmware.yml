@@ -1,0 +1,38 @@
+name: SIAGA LoRa verification
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24.x'
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - name: Install desktop simulator compiler
+        run: sudo apt-get update && sudo apt-get install --yes g++
+      - name: Install Arduino CLI
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/arduino-cli"
+          cd "$RUNNER_TEMP/arduino-cli"
+          curl -fsSL https://raw.githubusercontent.com/arduino/arduino-cli/master/install.sh | sh
+          echo "$RUNNER_TEMP/arduino-cli/bin" >> "$GITHUB_PATH"
+      - name: Install ESP8266 toolchain and LCD library
+        run: |
+          arduino-cli core update-index --additional-urls https://arduino.esp8266.com/stable/package_esp8266com_index.json
+          arduino-cli core install esp8266:esp8266@3.1.2 --additional-urls https://arduino.esp8266.com/stable/package_esp8266com_index.json
+          arduino-cli lib install "LiquidCrystal I2C@1.1.2"
+      - name: Run receiver safety and traffic simulations
+        run: node scripts/simulate-receiver.mjs "$HOME/.arduino15/packages/esp8266/hardware/esp8266/3.1.2" g++
+      - name: Compile NodeMCU ESP8266 in a secrets-isolated copy
+        run: node scripts/ci-firmware.mjs
