@@ -5,6 +5,7 @@
 #include <errno.h>
 #include "packet_crc.h"
 #include "secrets.h"
+#include "receiver_options.h"
 
 void beginTelemetry();
 void queueTelemetry();
@@ -16,13 +17,15 @@ void updateTelemetry();
 // =====================================================
 
 // ---------------- PIN ----------------
-#define LORA_RX D5
-#define LORA_TX D6
+// Nomor GPIO tetap agar pilihan board tidak menukar alias D0/D1/D2 pada D1 R1.
+#define LORA_RX 14
+#define LORA_TX 12
 
-#define BUZZER_PIN D0
+#define BUZZER_PIN 16
 
 // ---------------- LCD ----------------
 LiquidCrystal_I2C lcd(0x27, 16, 2);
+bool lcdPresent = false;
 
 // ---------------- LORA ----------------
 SoftwareSerial LoRaSerial(LORA_RX, LORA_TX);
@@ -203,7 +206,8 @@ void receiveLoRa() {
     discardPacket = true;
     prefixMatch = 0;
   }
-  while (LoRaSerial.available()) {
+  // Batas kerja per pemanggilan; sisa byte tetap diproses pada putaran berikutnya.
+  for (uint16_t handled = 0; handled < 512 && LoRaSerial.available(); ++handled) {
     char c = LoRaSerial.read();
 
     if (c == '\n') {
@@ -263,6 +267,7 @@ void checkLoRa() {
 // =====================================================
 
 void displayGPS() {
+  if (!lcdPresent) return;
   lcd.clear();
 
   lcd.setCursor(0, 0);
@@ -289,6 +294,7 @@ void displayGPS() {
 // =====================================================
 
 void displayWater() {
+  if (!lcdPresent) return;
   lcd.clear();
 
   lcd.setCursor(0, 0);
@@ -316,6 +322,7 @@ void displayWater() {
 // =====================================================
 
 void displaySystem() {
+  if (!lcdPresent) return;
   lcd.clear();
 
   lcd.setCursor(0, 0);
@@ -342,6 +349,7 @@ void displaySystem() {
 // =====================================================
 
 void updateLCD() {
+  if (!lcdPresent) return;
   if (millis() - lastLCDTime < LCD_INTERVAL) {
     return;
   }
@@ -421,32 +429,42 @@ void setup() {
   digitalWrite(BUZZER_PIN, LOW);
   pinMode(BUZZER_PIN, OUTPUT);
   Serial.begin(115200);
+  Serial.print(F("Reset: "));
+  Serial.println(ESP.getResetReason());
+  WiFi.persistent(false);
+  WiFi.mode(WIFI_OFF);
 
   LoRaSerial.begin(9600, SWSERIAL_8N1, LORA_RX, LORA_TX, false, 512, 1024);
   receivedPacket.reserve(250);
   latitude.reserve(20);
   longitude.reserve(20);
 
-  Wire.begin(D2, D1);
+  Wire.begin(4, 5);
+  Wire.beginTransmission(0x27);
+  lcdPresent = Wire.endTransmission() == 0;
 
-  lcd.init();
-  lcd.backlight();
+  if (lcdPresent) {
+    lcd.init();
+    lcd.backlight();
 
-  lcd.clear();
-  lcd.setCursor(0, 0);
-  lcd.print(F("SIAGA-LoRa"));
-  lcd.setCursor(0, 1);
-  lcd.print(F("Receiver ESP8266"));
+    lcd.clear();
+    lcd.setCursor(0, 0);
+    lcd.print(F("SIAGA-LoRa"));
+    lcd.setCursor(0, 1);
+    lcd.print(F("Receiver ESP8266"));
+  } else {
+    Serial.println(F("LCD tidak terdeteksi; receiver tetap berjalan."));
+  }
 
   unsigned long startup = millis();
   while (millis() - startup < 1500) {
     receiveLoRa();
     checkLoRa();
     updateBuzzer();
-    yield();
+    delay(1);
   }
 
-  lcd.clear();
+  if (lcdPresent) lcd.clear();
 
   Serial.println();
   Serial.println(F("================================"));
@@ -480,7 +498,7 @@ void loop() {
   updateBuzzer();
 
   updateTelemetry();
-  yield();
+  delay(1);
 }
 
 #include "telemetry.h"

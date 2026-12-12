@@ -1,0 +1,13 @@
+WARNING: library LiquidCrystal I2C claims to run on avr architecture(s) and may be incompatible with your current board which runs on esp8266 architecture(s).
+. Variables and constants in RAM (global, static), used 30868 / 80192 bytes (38%)
+║   SEGMENT  BYTES    DESCRIPTION
+╠══ DATA     1584     initialized variables
+╠══ RODATA   1364     constants       
+╚══ BSS      27920    zeroed variables
+. Instruction RAM (IRAM_ATTR, ICACHE_RAM_ATTR), used 62559 / 65536 bytes (95%)
+║   SEGMENT  BYTES    DESCRIPTION
+╠══ ICACHE   32768    reserved space for flash instruction cache
+╚══ IRAM     29791    code in IRAM    
+. Code in flash (default, ICACHE_FLASH_ATTR), used 265832 / 1048576 bytes (25%)
+║   SEGMENT  BYTES    DESCRIPTION
+╚══ IROM     265832   code in flash   
