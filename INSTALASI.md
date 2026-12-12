@@ -71,16 +71,20 @@ Lewati bagian ini selama perangkat belum tersedia. Firmware harus memakai `secre
    C:\SIAGA-LoRa\firmware\siaga_lora_rx\siaga_lora_rx.ino
    ```
 
-   Gunakan **ESP8266 core 3.1.2** dan pustaka **LiquidCrystal I2C 1.1.2** yang sudah diverifikasi kompilasinya. Sketch memakai SoftwareSerial, Wire, Wi-Fi, UDP, lwIP, dan BearSSL dari core, serta semua header lokal: `packet_crc.h`, `telemetry.h`, `telemetry_codec.h`, `telemetry_protocol.h`, `telemetry_tcp.h`, dan `secrets.h`. Jangan menyalin hanya `.ino`. Pengaturan kompilasi pembanding memakai board NodeMCU 1.0 / ESP-12E dan cache/IRAM bawaan.
+   Gunakan **ESP8266 core 3.1.2** dan pustaka **LiquidCrystal I2C 1.1.2** yang sudah diverifikasi kompilasinya. Sketch memakai SoftwareSerial, Wire, Wi-Fi, UDP, lwIP, dan BearSSL dari core, serta semua header lokal: `receiver_options.h`, `packet_crc.h`, `telemetry.h`, `telemetry_codec.h`, `telemetry_protocol.h`, `telemetry_tcp.h`, dan `secrets.h`. Jangan menyalin hanya `.ino`. Target kompilasi adalah board NodeMCU 1.0 / ESP-12E dan cache/IRAM bawaan. Pin tetap memakai GPIO 14 (LoRa RX / D5), 12 (LoRa TX / D6), 16 (buzzer / D0), 4 (SDA / D2), dan 5 (SCL / D1).
 4. Pilih board ESP8266 yang sesuai, pilih port COM, lalu tekan **Verify**.
 5. Jika kompilasi berhasil, tekan **Upload**.
 6. Buka Serial Monitor pada `115200` baud. Saat receiver menyala, periksa pesan:
+   - `Reset: ...` dan banner receiver
+   - `WiFi mulai setelah (ms): 3000`
    - `WiFi station: menyambung ke ...`
    - `WiFi terhubung. IP ESP: ...`
    - `Server ditemukan: ...` atau `Server tetap: ...`
 7. Pastikan transmitter mengirim format paket dan CRC yang dapat diterima receiver. Setelah server aktif dan satu paket CRC-valid diterima, dashboard berubah dari **Menunggu data** menjadi data sensor.
 
-Kompilasi dan pengujian desktop telah dilakukan tanpa receiver fisik; hasilnya ada di [`firmware/verification/README.md`](firmware/verification/README.md). Batas HTTP 500 ms diperiksa sambil loop tetap berjalan. Buzzer diatur LOW di awal `setup()`; keadaan pin sebelum `setup()` serta kestabilan catu daya tetap bergantung pada rangkaian.
+Receiver memakai satu ESP8266; USB laptop memberi daya dan Wi-Fi mengirim pembacaan. Wi-Fi mulai 3 detik setelah persiapan receiver, lalu mengirim paket valid terbaru tiap paling cepat 3 detik. Pada boot tanpa LCD, pesan `LCD tidak terdeteksi; receiver tetap berjalan.` adalah keadaan yang didukung. Log rinci tetap aktif. CRC ringkas dan opsi startup/pengiriman ada pada header di folder sketch.
+
+Kompilasi dan pengujian desktop telah dilakukan tanpa receiver fisik; hasilnya ada di [`firmware/verification/README.md`](firmware/verification/README.md). Batas HTTP 500 ms diperiksa sambil loop tetap berjalan. Buzzer diatur LOW di awal `setup()`; keadaan pin sebelum `setup()` serta kestabilan catu daya tetap bergantung pada rangkaian. Inisialisasi LCD yang terpasang masih memiliki jeda pustaka sekitar satu detik; trafik penuh sejak power-on dapat kehilangan frame awal dan pulih pada paket valid berikutnya. Tampilan pembuka sesudahnya tetap melayani LoRa. Karakter ROM boot pada 74880 baud dapat terlihat acak di monitor 115200; simpan alasan reset yang dicetak sketch bila startup berulang.
 
 Jika upload gagal saat mencoba menyambung: tutup Serial Monitor, periksa port COM dan kabel USB data, lalu lepas LoRa, LCD dan buzzer dari NodeMCU untuk mencoba upload. Tahan FLASH, tekan-lepas RST, mulai upload dengan kecepatan 115200 baud, dan lepas FLASH saat penulisan dimulai. Simpan teks error lengkap bila tetap gagal; kompilasi yang berhasil belum membuktikan board dapat boot atau menerima upload.
 
@@ -102,7 +106,7 @@ Ulangi bagian ini setiap kali menjalankan sistem.
 4. Di laptop, buka `http://localhost:3000`. Di ponsel pengunjung/operator yang tersambung ke Wi-Fi/hotspot yang sama, buka alamat IP laptop yang ditampilkan server.
 5. Pada setiap browser yang membutuhkan alarm, tekan **Aktifkan suara** satu kali. Gunakan **Uji suara** dan **Bisukan suara** sesuai kebutuhan. Alarm tab browser tidak menggantikan buzzer receiver atau petugas.
 6. Jika posisi sensor diketahui, buka **Kalibrasi pengukuran** dan masukkan tinggi sensor dari dasar/titik nol dalam cm. Status bahaya tetap berasal dari pengirim LoRa.
-7. Biarkan jendela server terbuka selama pemantauan. Setelah tidak menerima paket selama `STALE_MS` (default dua detik), dashboard menandai data sebagai lama dan menampilkan toast. Saat paket kembali, dashboard memberi toast pemulihan.
+7. Biarkan jendela server terbuka selama pemantauan. Setelah tidak menerima paket selama `STALE_MS` (default **10 detik**), dashboard menandai data sebagai lama dan menampilkan toast. Gunakan `STALE_MS=10000` pada `.env` untuk receiver dengan pengiriman 3 detik, termasuk instalasi lama yang masih menyimpan nilai 2000. Mulai ulang server setelah mengubahnya. Saat paket kembali, dashboard memberi toast pemulihan. Timeout LoRa pada receiver tetap 2 detik.
 
 ### Jika dashboard tetap “Menunggu data”
 

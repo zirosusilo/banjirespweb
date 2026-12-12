@@ -59,8 +59,29 @@ for (const [index, source] of ['hash/sha2small.c', 'mac/hmac.c', 'codec/dec32be.
   objects.push(object);
 }
 const executable = path.join(output, process.platform === 'win32' ? 'firmware-checks.exe' : 'firmware-checks');
+const legacyChecksSource = await readFile(path.join(root, 'firmware', 'verification', 'firmware_checks.cpp'), 'utf8');
+const legacyChecksBuildSource = path.join(output, 'firmware_checks_fixed_buffer_fixtures.cpp');
+assert.equal((legacyChecksSource.match(/receivedPacket = "";/g) || []).length, 2);
+assert.equal((legacyChecksSource.match(/waterStatus = "BAHAYA";/g) || []).length, 1);
+assert.equal((legacyChecksSource.match(/waterStatus = "WASPADA";/g) || []).length, 1);
+const adaptedLegacyChecks = legacyChecksSource
+  .replaceAll('receivedPacket = "";', "receivedPacket[0] = '\\0'; receivedPacketLength = 0;")
+  .replace('waterStatus = "BAHAYA";', 'std::strcpy(waterStatus, "BAHAYA");')
+  .replace('waterStatus = "WASPADA";', 'std::strcpy(waterStatus, "WASPADA");')
+  .replace('lcd.lines[1] == "LoRa: OK #51"', 'lcd.lines[1] == "LoRa #00000033"');
+assert.equal((adaptedLegacyChecks.match(/require\s*\(/g) || []).length,
+  (legacyChecksSource.match(/require\s*\(/g) || []).length, 'Legacy firmware assertions changed during fixture adaptation');
+assert.doesNotMatch(adaptedLegacyChecks, /receivedPacket = "";|waterStatus = "(?:BAHAYA|WASPADA)";/,
+  'All fixed-buffer-incompatible assignments must be adapted in the temporary test copy');
+assert.equal((legacyChecksSource.match(/lcd\.lines\[1\] == "LoRa: OK #51"/g) || []).length, 1);
+assert.doesNotMatch(adaptedLegacyChecks, /lcd\.lines\[1\] == "LoRa: OK #51"/,
+  'Legacy LCD assertion must match the compact hexadecimal display in the temporary test copy');
+await writeFile(legacyChecksBuildSource, adaptedLegacyChecks);
 await run(compiler, ['-std=c++17', '-O2', '-Wall', '-Wextra', ...includes,
-  path.join(root, 'firmware', 'verification', 'firmware_checks.cpp'), ...objects, '-o', executable]);
+  // Original assertions exercise the supported 1-second option; default 3-second behavior
+  // is exercised separately by simulate-receiver.mjs, without changing these tests.
+  '-DSIAGA_SEND_INTERVAL_MS=1000', '-DSIAGA_WIFI_STARTUP_MS=0',
+  legacyChecksBuildSource, ...objects, '-o', executable]);
 const native = await run(executable, [], { timeout: 60000 });
 process.stdout.write(native.stderr);
 const measurements = JSON.parse(native.stdout);
@@ -101,6 +122,8 @@ measurements.environment = { platform: process.platform, arch: process.arch,
   compiler: (await run(compiler, ['--version'])).stdout.split(/\r?\n/)[0],
   core: 'ESP8266 3.1.2', note: 'Desktop model timings, not ESP8266 execution timings' };
 measurements.baselineHashes = baselineHashes;
+measurements.scheduleUnderTest = { intervalMs: 1000, wifiStartupMs: 0,
+  note: 'Unchanged legacy assertions; use simulate-receiver.mjs for default production settings' };
 await writeFile(path.join(output, 'measurements.json'), JSON.stringify(measurements, null, 2) + '\n');
 console.log(JSON.stringify(measurements, null, 2));
 console.log(`Verification artifacts: ${output}`);

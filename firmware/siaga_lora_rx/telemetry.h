@@ -56,6 +56,16 @@ static bool requestIsSession = false;
 enum TelemetryPhase { TELEMETRY_IDLE, TELEMETRY_CONNECT, TELEMETRY_SEND, TELEMETRY_RESPONSE };
 static TelemetryPhase telemetryPhase = TELEMETRY_IDLE;
 
+static_assert(sizeof(queuedGps) == sizeof(gpsStatus), "Buffer GPS antrean harus sesuai buffer receiver.");
+static_assert(sizeof(queuedLatitude) == sizeof(latitude) &&
+              sizeof(queuedLatitude) == siaga::MAX_COORDINATE_CHARS + 1,
+              "Buffer latitude antrean harus mengikuti batas koordinat dan receiver.");
+static_assert(sizeof(queuedLongitude) == sizeof(longitude) &&
+              sizeof(queuedLongitude) == siaga::MAX_COORDINATE_CHARS + 1,
+              "Buffer longitude antrean harus mengikuti batas koordinat dan receiver.");
+static_assert(sizeof(queuedStatus) == sizeof(waterStatus), "Buffer status antrean harus sesuai buffer receiver.");
+static_assert(sizeof(queuedPump) == sizeof(pumpStatus), "Buffer pompa antrean harus sesuai buffer receiver.");
+
 static bool parseServerHost() {
   if (strlen(SIAGA_SERVER_HOST) == 0) return false;
   if (serverIp.fromString(SIAGA_SERVER_HOST)) return true;
@@ -136,12 +146,12 @@ void beginTelemetry() {
   if (SIAGA_WIFI_STARTUP_MS == 0) startTelemetryWifi(telemetryPreparedAt);
 }
 
-void queueTelemetry() {
+siaga::TelemetryQueueResult queueTelemetry() {
   // Validasi tambahan hanya untuk JSON; logika dan tampilan LoRa tidak diubah.
-  const siaga::TelemetrySample sample = {gpsStatus.c_str(), latitude.c_str(), longitude.c_str(),
-    distanceCM, waterStatus.c_str(), pumpStatus.c_str(), static_cast<uint32_t>(sequenceNumber)};
-  if (!siaga::validSample(sample)) return;
-  if (haveSequence && queuedSequence == sequenceNumber) return;
+  const siaga::TelemetrySample sample = {gpsStatus, latitude, longitude,
+    distanceCM, waterStatus, pumpStatus, static_cast<uint32_t>(sequenceNumber)};
+  if (!siaga::validSample(sample)) return siaga::TelemetryQueueResult::INVALID;
+  if (haveSequence && queuedSequence == sequenceNumber) return siaga::TelemetryQueueResult::DUPLICATE;
   queuedSequence = sequenceNumber;
   strcpy(queuedGps, sample.gps);
   strcpy(queuedLatitude, sample.lat);
@@ -151,6 +161,7 @@ void queueTelemetry() {
   queuedDistance = sample.distance;
   haveSequence = true;
   telemetryPending = true;
+  return siaga::TelemetryQueueResult::QUEUED;
 }
 
 static void finishTelemetry(bool success) {
@@ -230,7 +241,7 @@ void updateTelemetry() {
   }
   if (telemetryPhase == TELEMETRY_IDLE) {
     if (!telemetryPending || !loraConnected || now - lastHttpAttempt < HTTP_INTERVAL ||
-        receivedPacket.length() || LoRaSerial.available()) return;
+        receivedPacketLength || LoRaSerial.available()) return;
     if (httpCounter == 0xffffffff) {
       snprintf(deviceBoot, sizeof(deviceBoot), "%08lx%08lx", (unsigned long)ESP.random(), (unsigned long)ESP.random());
       httpCounter = 0;
